@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+html {
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Ensure inputs, selects, and textareas always have high-contrast text and backgrounds */
+input,
+select,
+textarea {
+  color: #0f172a !important;
+  background-color: #ffffff;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #64748b !important;
+  opacity: 1;
+}
+
+/* Fix browser autofill text and background blending */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: #0f172a !important;
+  -webkit-box-shadow: 0 0 0px 1000px #ffffff inset !important;
+  box-shadow: 0 0 0px 1000px #ffffff inset !important;
+  transition: background-color 5000s ease-in-out 0s;
+  caret-color: #0f172a;
+}
+
+/* High-contrast text selection */
+::selection {
+  background-color: #059669;
+  color: #ffffff;
+}
+
+/* Accessibility & contrast improvements for muted text on light backgrounds */
+.text-slate-400 {
+  color: #64748b;
+}
+
+/* High-contrast readability inside dark surfaces (e.g. sidebar, live queue board, dark hero) */
+.bg-slate-900,
+.bg-slate-950,
+.bg-slate-800,
+aside {
+  color-scheme: dark;
+}
+
+.bg-slate-900 .text-slate-400,
+.bg-slate-950 .text-slate-400,
+.bg-slate-800 .text-slate-400,
+aside .text-slate-400 {
+  color: #cbd5e1;
+}
+
+.bg-slate-900 .text-slate-500,
+.bg-slate-950 .text-slate-500,
+.bg-slate-800 .text-slate-500,
+aside .text-slate-500 {
+  color: #94a3b8;
+}
+
+.bg-slate-900 .text-slate-600,
+.bg-slate-950 .text-slate-600,
+.bg-slate-800 .text-slate-600,
+aside .text-slate-600 {
+  color: #cbd5e1;
+}
+
+
