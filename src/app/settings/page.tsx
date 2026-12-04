@@ -7,7 +7,7 @@ import {
   Monitor, Smartphone, HardDrive, Upload, Download,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { centres } from "@/lib/mock-data";
+import { centres, patients, invoices, drugs } from "@/lib/mock-data";
 import AppLayout from "@/components/layout/app-layout";
 
 const tabs = [
@@ -37,6 +37,14 @@ export default function SettingsPage() {
   const [newPassword, setNewPassword] = useState("");
   const [passwordMessage, setPasswordMessage] = useState("");
   const [accountsLoading, setAccountsLoading] = useState(false);
+  const [notificationSettings, setNotificationSettings] = useState([
+    { label: "SMS appointment reminders", desc: "Send SMS 2 hours before scheduled appointments", enabled: true },
+    { label: "WhatsApp notifications", desc: "Queue position updates via WhatsApp", enabled: true },
+    { label: "Low stock alerts", desc: "Notify when drug stock falls below reorder level", enabled: true },
+    { label: "Payment reminders", desc: "Send payment reminders for overdue invoices", enabled: false },
+    { label: "Follow-up reminders", desc: "Remind patients about upcoming follow-up visits", enabled: true },
+    { label: "ABDM sync notifications", desc: "Notify on successful health record sync", enabled: false },
+  ]);
   const [showAddUser, setShowAddUser] = useState(false);
   const [newUserName, setNewUserName] = useState("");
   const [newUserRole, setNewUserRole] = useState<"doctor" | "receptionist" | "pharmacist" | "nurse" | "admin" | "lab_tech">("doctor");
@@ -46,6 +54,22 @@ export default function SettingsPage() {
   const newUserLoginId = `${newUserName.trim().replace(/^dr\.?\s*/i, "").toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.+|\.+$/g, "")}@clinicos.in`;
 
   const handleSave = () => { setSaved(true); setTimeout(() => setSaved(false), 2000); };
+
+  const exportDataCsv = () => {
+    const rows = [
+      ["Section", "Name", "Identifier", "Status"],
+      ...patients.map((patient) => ["Patient", patient.name, patient.uhid, "active"]),
+      ...invoices.map((invoice) => ["Invoice", invoice.patientName, invoice.invoiceNo, invoice.status]),
+      ...drugs.map((drug) => ["Drug", drug.name, drug.hsnCode, `${drug.currentStock} ${drug.unit}`]),
+    ];
+    const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `clinicos-data-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
 
   useEffect(() => {
     if (activeTab !== "users") return;
@@ -261,17 +285,10 @@ export default function SettingsPage() {
             {activeTab === "notifications" && (
               <div className="space-y-6">
                 <h2 className="text-lg font-bold text-slate-800">Notifications</h2>
-                {[
-                  { label: "SMS appointment reminders", desc: "Send SMS 2 hours before scheduled appointments", enabled: true },
-                  { label: "WhatsApp notifications", desc: "Queue position updates via WhatsApp", enabled: true },
-                  { label: "Low stock alerts", desc: "Notify when drug stock falls below reorder level", enabled: true },
-                  { label: "Payment reminders", desc: "Send payment reminders for overdue invoices", enabled: false },
-                  { label: "Follow-up reminders", desc: "Remind patients about upcoming follow-up visits", enabled: true },
-                  { label: "ABDM sync notifications", desc: "Notify on successful health record sync", enabled: false },
-                ].map((item) => (
+                {notificationSettings.map((item) => (
                   <div key={item.label} className="flex items-center justify-between py-3 border-b border-slate-100 last:border-0">
                     <div><p className="text-sm font-medium text-slate-800">{item.label}</p><p className="text-xs text-slate-500">{item.desc}</p></div>
-                    <button className={cn("w-11 h-6 rounded-full transition-colors relative", item.enabled ? "bg-emerald-500" : "bg-slate-300")}>
+                    <button onClick={() => setNotificationSettings((current) => current.map((setting) => setting.label === item.label ? { ...setting, enabled: !setting.enabled } : setting))} className={cn("w-11 h-6 rounded-full transition-colors relative", item.enabled ? "bg-emerald-500" : "bg-slate-300")} aria-label={`Toggle ${item.label}`}>
                       <span className={cn("absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform", item.enabled ? "right-0.5" : "left-0.5")} />
                     </button>
                   </div>
@@ -334,7 +351,7 @@ export default function SettingsPage() {
                   <div className="p-4 border rounded-lg">
                     <div className="flex items-center gap-2 mb-2"><Upload className="w-4 h-4 text-violet-500" /><span className="text-sm font-medium">Export Data</span></div>
                     <p className="text-xs text-slate-500 mb-3">Export patient data, invoices, or inventory</p>
-                    <button className="flex items-center gap-1 px-3 py-1.5 bg-violet-500 text-white rounded text-xs font-medium hover:bg-violet-600"><Download className="w-3 h-3" /> Export CSV</button>
+                    <button onClick={exportDataCsv} className="flex items-center gap-1 px-3 py-1.5 bg-violet-500 text-white rounded text-xs font-medium hover:bg-violet-600"><Download className="w-3 h-3" /> Export CSV</button>
                   </div>
                 </div>
                 <div className="p-4 bg-slate-50 rounded-lg border">

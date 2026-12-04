@@ -92,6 +92,20 @@ export default function AnalyticsPage() {
   const [dateRange, setDateRange] = useState("This Month");
   const [centreFilter, setCentreFilter] = useState("All Centres");
 
+  const exportCsv = () => {
+    const rows = [
+      ["Metric", "Value", "Change"],
+      ...kpiCards.map((card) => [card.label, card.value, card.change]),
+    ];
+    const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `clinicos-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -134,7 +148,7 @@ export default function AnalyticsPage() {
               </select>
               <Filter className="absolute right-2.5 top-2.5 text-slate-400" size={16} />
             </div>
-            <button className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white text-sm font-medium rounded-lg hover:bg-emerald-700 transition">
+            <button onClick={exportCsv} className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white text-sm font-medium rounded-lg hover:bg-emerald-700 transition">
               <Download size={15} /> Export
             </button>
           </div>
@@ -373,7 +387,7 @@ export default function AnalyticsPage() {
             <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
               <Users size={16} className="text-emerald-600" /> Doctor Performance
             </h3>
-            <button className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 rounded-lg hover:bg-emerald-100 transition">
+            <button onClick={exportCsv} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 rounded-lg hover:bg-emerald-100 transition">
               <Download size={13} /> Export CSV / PDF
             </button>
           </div>

@@ -53,6 +53,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState("");
+  const [opdQueueCount, setOpdQueueCount] = useState(0);
 
   const centres = ["ClinicOS - Koramangala", "ClinicOS - Indiranagar", "ClinicOS - HSR Layout"];
 
@@ -79,6 +80,33 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       .finally(() => { if (active) setAuthLoading(false); });
     return () => { active = false; };
   }, [pathname, router]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    let active = true;
+    const loadQueueCount = async () => {
+      try {
+        const response = await fetch("/api/opd-queue", { cache: "no-store" });
+        if (!response.ok) throw new Error("Unable to load the OPD queue.");
+        const queue = await response.json() as Array<{ doctorId: string; status: string }>;
+        const activeEntries = queue.filter((entry) => {
+          if (entry.status !== "waiting" && entry.status !== "in-consultation") return false;
+          return user.role !== "doctor" || entry.doctorId === user.userId;
+        });
+        if (active) setOpdQueueCount(activeEntries.length);
+      } catch {
+        if (active) setOpdQueueCount(0);
+      }
+    };
+
+    void loadQueueCount();
+    const refreshInterval = window.setInterval(() => void loadQueueCount(), 30000);
+    return () => {
+      active = false;
+      window.clearInterval(refreshInterval);
+    };
+  }, [user]);
 
   const handleSignOut = async () => {
     setAuthError("");
@@ -179,9 +207,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               >
                 <item.icon className={cn("w-[18px] h-[18px] shrink-0", isActive ? "text-emerald-300" : "")} />
                 {item.name}
-                {item.name === "Live OPD Queue" && (
-                  <span className="ml-auto flex items-center justify-center w-5 h-5 rounded-full bg-emerald-500 text-[10px] font-bold text-white animate-pulse">
-                    4
+                {item.name === "Live OPD Queue" && opdQueueCount > 0 && (
+                  <span className="ml-auto flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-emerald-500 text-[10px] font-bold text-white animate-pulse">
+                    {opdQueueCount}
                   </span>
                 )}
               </Link>

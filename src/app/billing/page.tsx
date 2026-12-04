@@ -219,7 +219,7 @@ function InvoiceDetail({ invoice, onClose }: { invoice: Invoice; onClose: () => 
 }
 
 // ---- Create Invoice Modal ----
-function CreateInvoiceModal({ onClose }: { onClose: () => void }) {
+function CreateInvoiceModal({ onClose, onCreate }: { onClose: () => void; onCreate: (invoice: Invoice) => void }) {
   const [selectedPatient, setSelectedPatient] = useState("");
   const [items, setItems] = useState<{ category: string; description: string; qty: number; unitPrice: number; discount: number; gstPercent: number }[]>([
     { category: "consultation", description: "", qty: 1, unitPrice: 0, discount: 0, gstPercent: 0 },
@@ -233,6 +233,46 @@ function CreateInvoiceModal({ onClose }: { onClose: () => void }) {
   const totalDiscount = items.reduce((s, it) => s + it.discount, 0);
   const totalGst = items.reduce((s, it) => s + ((it.qty * it.unitPrice - it.discount) * it.gstPercent) / 100, 0);
   const grandTotal = subtotal - totalDiscount + totalGst;
+
+  const createInvoice = () => {
+    const patient = patients.find((item) => item.id === selectedPatient);
+    if (!patient || !items.some((item) => item.description.trim() && item.unitPrice > 0)) return;
+    const now = new Date();
+    const invoiceItems: InvoiceItem[] = items
+      .filter((item) => item.description.trim() && item.unitPrice > 0)
+      .map((item, index) => {
+        const gstAmount = ((item.qty * item.unitPrice - item.discount) * item.gstPercent) / 100;
+        return {
+          id: `ii-${crypto.randomUUID()}-${index}`,
+          description: item.description,
+          category: item.category as InvoiceItem["category"],
+          quantity: item.qty,
+          unitPrice: item.unitPrice,
+          discount: item.discount,
+          gstPercent: item.gstPercent,
+          gstAmount,
+          totalAmount: item.qty * item.unitPrice - item.discount + gstAmount,
+        };
+      });
+    onCreate({
+      id: `inv-${crypto.randomUUID()}`,
+      invoiceNo: generateInvoiceNumber(),
+      patientId: patient.id,
+      patientName: patient.name,
+      patientPhone: patient.phone,
+      date: now.toISOString().slice(0, 10),
+      items: invoiceItems,
+      subtotal,
+      totalDiscount,
+      totalGst,
+      grandTotal,
+      amountPaid: 0,
+      balance: grandTotal,
+      status: "pending",
+      payments: [],
+      centre: "ClinicOS - Koramangala",
+    });
+  };
 
   return (
     <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
@@ -311,7 +351,7 @@ function CreateInvoiceModal({ onClose }: { onClose: () => void }) {
           {/* Actions */}
           <div className="flex justify-end gap-3 pt-2">
             <button onClick={onClose} className="px-4 py-2.5 text-sm font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50">Cancel</button>
-            <button className="px-6 py-2.5 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700">Create Invoice</button>
+            <button onClick={createInvoice} disabled={!selectedPatient || !items.some((item) => item.description.trim() && item.unitPrice > 0)} className="px-6 py-2.5 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">Create Invoice</button>
           </div>
         </div>
       </div>
@@ -320,10 +360,23 @@ function CreateInvoiceModal({ onClose }: { onClose: () => void }) {
 }
 
 // ---- Payment Collection Modal ----
-function PaymentModal({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
+function PaymentModal({ invoice, onClose, onRecorded }: { invoice: Invoice; onClose: () => void; onRecorded: (payment: Payment) => void }) {
   const [amount, setAmount] = useState(invoice.balance);
   const [mode, setMode] = useState<PaymentMode>("cash");
   const [refNo, setRefNo] = useState("");
+
+  const recordPayment = () => {
+    if (amount <= 0 || amount > invoice.balance) return;
+    onRecorded({
+      id: `pay-${crypto.randomUUID()}`,
+      invoiceId: invoice.id,
+      amount,
+      mode,
+      referenceNo: refNo.trim() || undefined,
+      date: new Date().toISOString(),
+      receivedBy: "Clinic Staff",
+    });
+  };
   return (
     <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full">
@@ -364,7 +417,7 @@ function PaymentModal({ invoice, onClose }: { invoice: Invoice; onClose: () => v
           )}
           <div className="flex justify-end gap-3 pt-2">
             <button onClick={onClose} className="px-4 py-2.5 text-sm font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50">Cancel</button>
-            <button className="px-6 py-2.5 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700">Record Payment</button>
+            <button onClick={recordPayment} disabled={amount <= 0 || amount > invoice.balance} className="px-6 py-2.5 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">Record Payment</button>
           </div>
         </div>
       </div>
@@ -383,8 +436,8 @@ function ReceiptPreview({ invoice, onClose }: { invoice: Invoice; onClose: () =>
         <div className="flex items-center justify-between p-4 border-b print:hidden">
           <h2 className="font-bold text-slate-900">Receipt Preview</h2>
           <div className="flex items-center gap-2">
-            <button className="px-3 py-2 text-sm font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 flex items-center gap-1"><Download className="w-4 h-4" /> Download</button>
-            <button className="px-3 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 flex items-center gap-1"><Printer className="w-4 h-4" /> Print</button>
+            <button onClick={() => { const blob = new Blob([`Invoice ${invoice.invoiceNo}\nPatient: ${invoice.patientName}\nAmount: ${formatCurrency(invoice.grandTotal)}\nBalance: ${formatCurrency(invoice.balance)}`], { type: "text/plain" }); const url = URL.createObjectURL(blob); const anchor = document.createElement("a"); anchor.href = url; anchor.download = `${invoice.invoiceNo}.txt`; anchor.click(); URL.revokeObjectURL(url); }} className="px-3 py-2 text-sm font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 flex items-center gap-1"><Download className="w-4 h-4" /> Download</button>
+            <button onClick={() => window.print()} className="px-3 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 flex items-center gap-1"><Printer className="w-4 h-4" /> Print</button>
             <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100 text-slate-400"><X className="w-5 h-5" /></button>
           </div>
         </div>
@@ -522,36 +575,53 @@ export default function BillingPage() {
   const [receiptInvoice, setReceiptInvoice] = useState<Invoice | null>(null);
   const [showCreateInvoice, setShowCreateInvoice] = useState(false);
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
+  const [invoiceRecords, setInvoiceRecords] = useState<Invoice[]>(invoices);
 
   const filteredInvoices = useMemo(() => {
-    return invoices.filter((inv) => {
+    return invoiceRecords.filter((inv) => {
       const matchSearch = inv.patientName.toLowerCase().includes(searchQuery.toLowerCase()) || inv.invoiceNo.toLowerCase().includes(searchQuery.toLowerCase());
       const matchStatus = statusFilter === "all" || inv.status === statusFilter;
       return matchSearch && matchStatus;
     });
-  }, [searchQuery, statusFilter]);
+  }, [invoiceRecords, searchQuery, statusFilter]);
+
+  const recordPayment = (payment: Payment) => {
+    setInvoiceRecords((current) => current.map((invoice) => {
+      if (invoice.id !== payment.invoiceId) return invoice;
+      const amountPaid = invoice.amountPaid + payment.amount;
+      const balance = Math.max(0, invoice.grandTotal - amountPaid);
+      return {
+        ...invoice,
+        amountPaid,
+        balance,
+        status: balance === 0 ? "paid" : "partial",
+        payments: [...invoice.payments, payment],
+      };
+    }));
+    setPayInvoice(null);
+  };
 
   // Payment distribution for pie chart
-  const allPayments = invoices.flatMap((inv) => inv.payments);
+  const allPayments = useMemo(() => invoiceRecords.flatMap((inv) => inv.payments), [invoiceRecords]);
   const paymentDistribution = useMemo(() => {
     const dist: Record<string, number> = {};
     allPayments.forEach((p) => { dist[p.mode] = (dist[p.mode] || 0) + p.amount; });
     return Object.entries(dist).map(([mode, amount]) => ({ name: paymentModeLabels[mode as PaymentMode], value: amount }));
-  }, []);
+  }, [allPayments]);
 
   const tabs = [
-    { id: "invoices" as const, label: "Invoices", icon: FileText, count: invoices.length },
+    { id: "invoices" as const, label: "Invoices", icon: FileText, count: invoiceRecords.length },
     { id: "payments" as const, label: "Payments", icon: CreditCard, count: allPayments.length },
-    { id: "receipts" as const, label: "Receipts", icon: Receipt, count: invoices.filter((i) => i.amountPaid > 0).length },
+    { id: "receipts" as const, label: "Receipts", icon: Receipt, count: invoiceRecords.filter((i) => i.amountPaid > 0).length },
   ];
 
   return (
     <AppLayout>
       {/* Modals */}
       {selectedInvoice && <InvoiceDetail invoice={selectedInvoice} onClose={() => setSelectedInvoice(null)} />}
-      {payInvoice && <PaymentModal invoice={payInvoice} onClose={() => setPayInvoice(null)} />}
+      {payInvoice && <PaymentModal invoice={payInvoice} onClose={() => setPayInvoice(null)} onRecorded={recordPayment} />}
       {receiptInvoice && <ReceiptPreview invoice={receiptInvoice} onClose={() => setReceiptInvoice(null)} />}
-      {showCreateInvoice && <CreateInvoiceModal onClose={() => setShowCreateInvoice(false)} />}
+      {showCreateInvoice && <CreateInvoiceModal onClose={() => setShowCreateInvoice(false)} onCreate={(invoice) => { setInvoiceRecords((current) => [invoice, ...current]); setShowCreateInvoice(false); }} />}
 
       <div className="space-y-6">
         {/* Header */}
@@ -566,7 +636,7 @@ export default function BillingPage() {
         </div>
 
         {/* Stats */}
-        <StatsCards data={invoices} />
+        <StatsCards data={invoiceRecords} />
 
         {/* Tabs */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -692,7 +762,7 @@ export default function BillingPage() {
                       <label className="text-sm font-medium text-slate-700 block mb-1">Select Invoice</label>
                       <select className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500">
                         <option value="">Choose an invoice...</option>
-                        {invoices.filter((i) => i.balance > 0).map((i) => <option key={i.id} value={i.id}>{i.invoiceNo} — {i.patientName} (Bal: {formatCurrency(i.balance)})</option>)}
+                        {invoiceRecords.filter((i) => i.balance > 0).map((i) => <option key={i.id} value={i.id}>{i.invoiceNo} — {i.patientName} (Bal: {formatCurrency(i.balance)})</option>)}
                       </select>
                     </div>
                     <div>
@@ -730,7 +800,7 @@ export default function BillingPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {invoices.flatMap((inv) =>
+                      {invoiceRecords.flatMap((inv) =>
                         inv.payments.map((p) => (
                           <tr key={p.id} className="border-t border-slate-100 hover:bg-slate-50/50">
                             <td className="px-4 py-3 font-semibold text-emerald-700">{inv.invoiceNo}</td>
@@ -765,7 +835,7 @@ export default function BillingPage() {
                   <h3 className="font-bold text-slate-900 mb-4">Payment Mode Distribution</h3>
                   <ResponsiveContainer width="100%" height={260}>
                     <PieChart>
-                      <Pie data={paymentDistribution} cx="50%" cy="50%" innerRadius={55} outerRadius={90} paddingAngle={4} dataKey="value" label={((props: any) => `${props.name || ''} ${(((props.percent || 0)) * 100).toFixed(0)}%`)} labelLine={false}>
+                      <Pie data={paymentDistribution} cx="50%" cy="50%" innerRadius={55} outerRadius={90} paddingAngle={4} dataKey="value" labelLine={false}>
                         {paymentDistribution.map((_entry, index) => (
                           <Cell key={index} fill={PIE_COLORS[index % PIE_COLORS.length]} />
                         ))}
@@ -792,19 +862,19 @@ export default function BillingPage() {
                   <div className="space-y-3">
                     <div className="flex justify-between">
                       <span className="text-emerald-200">Total Billed</span>
-                      <span className="font-bold">{formatCurrency(invoices.reduce((s, i) => s + i.grandTotal, 0))}</span>
+                      <span className="font-bold">{formatCurrency(invoiceRecords.reduce((s, i) => s + i.grandTotal, 0))}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-emerald-200">Total Collected</span>
-                      <span className="font-bold">{formatCurrency(invoices.reduce((s, i) => s + i.amountPaid, 0))}</span>
+                      <span className="font-bold">{formatCurrency(invoiceRecords.reduce((s, i) => s + i.amountPaid, 0))}</span>
                     </div>
                     <div className="flex justify-between border-t border-emerald-400/30 pt-2">
                       <span className="text-emerald-200">Outstanding</span>
-                      <span className="font-bold text-amber-300">{formatCurrency(invoices.reduce((s, i) => s + i.balance, 0))}</span>
+                      <span className="font-bold text-amber-300">{formatCurrency(invoiceRecords.reduce((s, i) => s + i.balance, 0))}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-emerald-200">Collection Rate</span>
-                      <span className="font-bold">{Math.round((invoices.reduce((s, i) => s + i.amountPaid, 0) / invoices.reduce((s, i) => s + i.grandTotal, 0)) * 100)}%</span>
+                      <span className="font-bold">{Math.round((invoiceRecords.reduce((s, i) => s + i.amountPaid, 0) / invoiceRecords.reduce((s, i) => s + i.grandTotal, 0)) * 100)}%</span>
                     </div>
                   </div>
                 </div>
@@ -816,7 +886,7 @@ export default function BillingPage() {
           {activeTab === "receipts" && (
             <div className="p-6">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {invoices.filter((inv) => inv.amountPaid > 0).map((inv) => (
+                {invoiceRecords.filter((inv) => inv.amountPaid > 0).map((inv) => (
                   <div key={inv.id} className="bg-white border border-slate-200 rounded-xl p-5 hover:shadow-md transition-shadow">
                     <div className="flex items-start justify-between mb-3">
                       <div>

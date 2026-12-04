@@ -399,10 +399,10 @@ export default function PharmacyPage() {
                             </td>
                             <td className="px-3 py-3 text-center">
                               <div className="flex items-center justify-center gap-1">
-                                <button className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-emerald-600 transition-colors" title="View">
+                                <button onClick={() => window.alert(`${drug.name}\nStock: ${drug.currentStock} ${drug.unit}\nRack: ${drug.rackLocation}`)} className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-emerald-600 transition-colors" title="View">
                                   <Eye className="w-4 h-4" />
                                 </button>
-                                <button className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-blue-600 transition-colors" title="Edit">
+                                <button onClick={() => { setShowAddDrugModal(true); }} className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-blue-600 transition-colors" title="Edit">
                                   <Edit className="w-4 h-4" />
                                 </button>
                               </div>

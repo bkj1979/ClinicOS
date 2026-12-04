@@ -44,19 +44,6 @@ interface QueuePatient {
   chiefComplaint?: string;
 }
 
-const initialQueue: QueuePatient[] = [
-  { id: "q0", tokenNumber: "T001", patientId: "p1", patientName: "Arun Kumar Verma", patientAge: 41, patientGender: "Male", doctorId: "u1", doctorName: "Dr. Priya Sharma", department: "General Medicine", type: "scheduled", status: "completed", priority: "normal", checkInTime: "2026-11-01T08:50:00", consultStartTime: "2026-11-01T09:00:00", consultEndTime: "2026-11-01T09:18:00", estimatedWaitMinutes: 0, vitalsRecorded: true, chiefComplaint: "Follow-up for diabetes management" },
-  { id: "q0b", tokenNumber: "T002", patientId: "p2", patientName: "Sneha Gupta", patientAge: 34, patientGender: "Female", doctorId: "u1", doctorName: "Dr. Priya Sharma", department: "General Medicine", type: "scheduled", status: "completed", priority: "normal", checkInTime: "2026-11-01T09:00:00", consultStartTime: "2026-11-01T09:20:00", consultEndTime: "2026-11-01T09:35:00", estimatedWaitMinutes: 0, vitalsRecorded: true, chiefComplaint: "Persistent cough and cold" },
-  { id: "q0c", tokenNumber: "T003", patientId: "p3", patientName: "Ravi Shankar Iyer", patientAge: 48, patientGender: "Male", doctorId: "u2", doctorName: "Dr. Rajesh Patel", department: "Cardiology", type: "scheduled", status: "completed", priority: "normal", checkInTime: "2026-11-01T09:15:00", consultStartTime: "2026-11-01T09:30:00", consultEndTime: "2026-11-01T10:05:00", estimatedWaitMinutes: 0, vitalsRecorded: true, chiefComplaint: "Chest pain on exertion" },
-  { id: "q1", tokenNumber: "T004", patientId: "p4", patientName: "Fatima Begum", patientAge: 61, patientGender: "Female", doctorId: "u4", doctorName: "Dr. Mohammed Irfan", department: "Orthopedics", type: "follow-up", status: "in-consultation", priority: "normal", checkInTime: "2026-11-01T09:45:00", consultStartTime: "2026-11-01T10:02:00", estimatedWaitMinutes: 0, vitalsRecorded: true, chiefComplaint: "Knee pain - follow-up after physiotherapy" },
-  { id: "q2", tokenNumber: "T005", patientId: "p5", patientName: "Deepak Hegde", patientAge: 36, patientGender: "Male", doctorId: "u3", doctorName: "Dr. Ananya Reddy", department: "Dermatology", type: "scheduled", status: "in-consultation", priority: "normal", checkInTime: "2026-11-01T10:00:00", consultStartTime: "2026-11-01T10:15:00", estimatedWaitMinutes: 0, vitalsRecorded: true, chiefComplaint: "Recurring skin rash on arms" },
-  { id: "q3", tokenNumber: "T006", patientId: "p6", patientName: "Anjali Menon", patientAge: 38, patientGender: "Female", doctorId: "u1", doctorName: "Dr. Priya Sharma", department: "General Medicine", type: "walk-in", status: "waiting", priority: "normal", checkInTime: "2026-11-01T10:20:00", estimatedWaitMinutes: 12, vitalsRecorded: true, chiefComplaint: "Thyroid check-up and fatigue" },
-  { id: "q4", tokenNumber: "T007", patientId: "p7", patientName: "Sunil Deshmukh", patientAge: 53, patientGender: "Male", doctorId: "u2", doctorName: "Dr. Rajesh Patel", department: "Cardiology", type: "scheduled", status: "waiting", priority: "urgent", checkInTime: "2026-11-01T10:30:00", estimatedWaitMinutes: 8, vitalsRecorded: false, chiefComplaint: "Blood pressure monitoring - elevated readings" },
-  { id: "q5", tokenNumber: "T008", patientId: "p8", patientName: "Priya Ramachandran", patientAge: 31, patientGender: "Female", doctorId: "u3", doctorName: "Dr. Ananya Reddy", department: "Dermatology", type: "scheduled", status: "waiting", priority: "normal", checkInTime: "2026-11-01T10:35:00", estimatedWaitMinutes: 15, vitalsRecorded: true, chiefComplaint: "Acne treatment follow-up" },
-  { id: "q6", tokenNumber: "T009", patientId: "p9", patientName: "Karthik Narayanan", patientAge: 44, patientGender: "Male", doctorId: "u1", doctorName: "Dr. Priya Sharma", department: "General Medicine", type: "follow-up", status: "waiting", priority: "normal", checkInTime: "2026-11-01T10:40:00", estimatedWaitMinutes: 22, vitalsRecorded: false, chiefComplaint: "Diabetes medication review" },
-  { id: "q7", tokenNumber: "T010", patientId: "p10", patientName: "Lakshmi Venkatesh", patientAge: 68, patientGender: "Female", doctorId: "u2", doctorName: "Dr. Rajesh Patel", department: "Cardiology", type: "scheduled", status: "waiting", priority: "urgent", checkInTime: "2026-11-01T10:45:00", estimatedWaitMinutes: 18, vitalsRecorded: true, chiefComplaint: "Atrial fibrillation - routine check" },
-];
-
 const defaultDoctors = [
   { id: "all", name: "All Doctors" },
   { id: "u1", name: "Dr. Priya Sharma", department: "General Medicine" },
@@ -67,7 +54,7 @@ const defaultDoctors = [
 ];
 
 export default function OPDQueuePage() {
-  const [queue, setQueue] = useState<QueuePatient[]>(initialQueue);
+  const [queue, setQueue] = useState<QueuePatient[]>([]);
   const [doctors, setDoctors] = useState<{ id: string; name: string; department?: string }[]>(defaultDoctors);
   const [selectedDoctor, setSelectedDoctor] = useState("all");
   const [currentTime, setCurrentTime] = useState<Date>(() => new Date("2026-11-02T10:30:00"));
@@ -136,12 +123,13 @@ export default function OPDQueuePage() {
       .then((persistedQueue) => {
         if (!active) return;
         for (const patient of persistedQueue) persistentQueueIds.current.add(patient.id);
-        if (persistedQueue.length > 0) {
-          setQueue(persistedQueue);
-        }
+        setQueue(persistedQueue);
       })
       .catch((error: unknown) => {
-        if (active) setQueueError(error instanceof Error ? error.message : "Unable to load the OPD queue.");
+        if (active) {
+          setQueue([]);
+          setQueueError(error instanceof Error ? error.message : "Unable to load the OPD queue.");
+        }
       });
 
     return () => {
@@ -401,7 +389,7 @@ export default function OPDQueuePage() {
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" /> Complete
                   </button>
-                  <button className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-medium transition-colors">
+                  <button onClick={() => { if ("speechSynthesis" in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(`Token ${patient.tokenNumber}, ${patient.patientName}, please proceed to consultation`)); }} className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-medium transition-colors">
                     <Phone className="w-3.5 h-3.5" /> Call
                   </button>
                 </div>
@@ -420,7 +408,7 @@ export default function OPDQueuePage() {
                 <h3 className="font-semibold text-sm text-amber-800">Waiting</h3>
                 <span className="bg-amber-200 text-amber-800 text-xs font-bold px-2 py-0.5 rounded-full">{waiting.length}</span>
               </div>
-              <button className="text-xs text-amber-600 hover:text-amber-700 font-medium">
+              <button onClick={() => { const next = waiting[0]; if (next && "speechSynthesis" in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(`Next patient, token ${next.tokenNumber}, ${next.patientName}`)); }} className="text-xs text-amber-600 hover:text-amber-700 font-medium" aria-label="Announce next waiting patient">
                 <Volume2 className="w-4 h-4" />
               </button>
             </div>

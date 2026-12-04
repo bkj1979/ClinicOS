@@ -247,19 +247,20 @@ export default function CompliancePage() {
   const [activeTab, setActiveTab] = useState<"abdm" | "nabh">("abdm");
   const [expandedChapters, setExpandedChapters] = useState<string[]>(["AAC"]);
   const [abhaSearch, setAbhaSearch] = useState("");
+  const [abhaRecords, setAbhaRecords] = useState(abhaLinkingData);
 
   const totalItems = nabhChapters.reduce((s, ch) => s + ch.items.length, 0);
   const metItems = nabhChapters.reduce((s, ch) => s + ch.items.filter((i) => i.met).length, 0);
   const overallScore = Math.round((metItems / totalItems) * 100);
 
-  const linkedCount = abhaLinkingData.filter((p) => p.status === "linked").length;
-  const linkRate = Math.round((linkedCount / abhaLinkingData.length) * 100);
+  const linkedCount = abhaRecords.filter((p) => p.status === "linked").length;
+  const linkRate = Math.round((linkedCount / abhaRecords.length) * 100);
 
   const toggleChapter = (code: string) => {
     setExpandedChapters((prev) => prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]);
   };
 
-  const filteredAbha = abhaLinkingData.filter(
+  const filteredAbha = abhaRecords.filter(
     (p) => p.patientName.toLowerCase().includes(abhaSearch.toLowerCase()) || p.uhid.toLowerCase().includes(abhaSearch.toLowerCase())
   );
 
@@ -389,13 +390,13 @@ export default function CompliancePage() {
                           <div className="flex items-center justify-center gap-1.5">
                             {p.status === "linked" ? (
                               <>
-                                <button className="px-2.5 py-1 text-xs font-medium bg-blue-50 text-blue-700 rounded hover:bg-blue-100 transition">Verify</button>
-                                <button className="px-2.5 py-1 text-xs font-medium bg-emerald-50 text-emerald-700 rounded hover:bg-emerald-100 transition flex items-center gap-1">
+                                <button onClick={() => window.open(`https://healthidsbx.abdm.gov.in/`, "_blank", "noopener,noreferrer")} className="px-2.5 py-1 text-xs font-medium bg-blue-50 text-blue-700 rounded hover:bg-blue-100 transition">Verify</button>
+                                <button onClick={() => setAbhaRecords((current) => current.map((record) => record.uhid === p.uhid ? { ...record, status: "linked", lastSynced: new Date().toLocaleString("en-IN") } : record))} className="px-2.5 py-1 text-xs font-medium bg-emerald-50 text-emerald-700 rounded hover:bg-emerald-100 transition flex items-center gap-1">
                                   <RefreshCw size={11} /> Sync
                                 </button>
                               </>
                             ) : (
-                              <button className="px-2.5 py-1 text-xs font-medium bg-emerald-600 text-white rounded hover:bg-emerald-700 transition flex items-center gap-1">
+                              <button onClick={() => setAbhaRecords((current) => current.map((record) => record.uhid === p.uhid ? { ...record, status: "linked", abhaNumber: "Pending verification", abhaAddress: "Pending verification", lastSynced: new Date().toLocaleString("en-IN") } : record))} className="px-2.5 py-1 text-xs font-medium bg-emerald-600 text-white rounded hover:bg-emerald-700 transition flex items-center gap-1">
                                 <Link2 size={11} /> Link ABHA
                               </button>
                             )}

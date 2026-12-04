@@ -62,6 +62,7 @@ export default function PrescriptionsPage() {
   const [shareQrError, setShareQrError] = useState("");
   const [shareFallback, setShareFallback] = useState(false);
   const [shareError, setShareError] = useState("");
+  const [prescriptionRecords, setPrescriptionRecords] = useState(prescriptions);
 
   useEffect(() => {
     let active = true;
@@ -90,7 +91,7 @@ export default function PrescriptionsPage() {
     };
   }, []);
 
-  const shareRx = prescriptions.find((rx) => rx.id === shareRxId);
+  const shareRx = prescriptionRecords.find((rx) => rx.id === shareRxId);
   const sharePatient = shareRx ? patientRecords.find((patient) => patient.id === shareRx.patientId) : undefined;
 
   const openShareDialog = (prescriptionId: string) => {
@@ -182,7 +183,7 @@ export default function PrescriptionsPage() {
   };
 
   const downloadPrescriptionPdf = async (rxId: string) => {
-    const prescription = prescriptions.find((item) => item.id === rxId);
+    const prescription = prescriptionRecords.find((item) => item.id === rxId);
     const patient = prescription
       ? patientRecords.find((item) => item.id === prescription.patientId)
       : undefined;
@@ -210,7 +211,7 @@ export default function PrescriptionsPage() {
   };
 
   const printPrescription = (rxId: string) => {
-    const prescription = prescriptions.find((item) => item.id === rxId);
+    const prescription = prescriptionRecords.find((item) => item.id === rxId);
     const patient = prescription
       ? patientRecords.find((item) => item.id === prescription.patientId)
       : undefined;
@@ -246,7 +247,7 @@ export default function PrescriptionsPage() {
     }
   };
 
-  const filteredRx = prescriptions.filter(
+  const filteredRx = prescriptionRecords.filter(
     (rx) =>
       rx.patientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       rx.prescriptionNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -254,9 +255,9 @@ export default function PrescriptionsPage() {
   );
 
   const stats = {
-    total: prescriptions.length,
-    dispensed: prescriptions.filter((p) => p.status === "dispensed").length,
-    pending: prescriptions.filter((p) => p.status === "created").length,
+    total: prescriptionRecords.length,
+    dispensed: prescriptionRecords.filter((p) => p.status === "dispensed").length,
+    pending: prescriptionRecords.filter((p) => p.status === "created").length,
     erxSent: 0,
   };
 
@@ -581,7 +582,7 @@ export default function PrescriptionsPage() {
                           <Send className="w-3.5 h-3.5" /> Send e-Rx
                         </button>
                         {rx.status !== "dispensed" && (
-                          <button className="flex items-center gap-1 px-3 py-1.5 bg-emerald-500 text-white rounded text-xs font-medium hover:bg-emerald-600">
+                          <button onClick={() => setPrescriptionRecords((current) => current.map((record) => record.id === rx.id ? { ...record, status: "dispensed" } : record))} className="flex items-center gap-1 px-3 py-1.5 bg-emerald-500 text-white rounded text-xs font-medium hover:bg-emerald-600">
                             <Package className="w-3.5 h-3.5" /> Dispense
                           </button>
                         )}

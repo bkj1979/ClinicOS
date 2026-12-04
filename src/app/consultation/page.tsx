@@ -206,10 +206,10 @@ export default function ConsultationPage() {
           }
         }
 
-        // 3. Fallback: first patient
-        setSelectedPatientId(allPatients[0]?.id || initialMockPatients[0].id);
+        // 3. No active consultation: do not fall back to a registry patient.
+        setSelectedPatientId("");
         setSelectedQueueId(null);
-        loadClinicalDataForPatient(allPatients[0]?.id || initialMockPatients[0].id, "Follow-up consultation");
+        setChiefComplaint("");
       })
       .catch((err) => {
         console.error("Failed to load consultation data:", err);
@@ -220,8 +220,31 @@ export default function ConsultationPage() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+
+    const refreshQueue = async () => {
+      try {
+        const response = await fetch("/api/opd-queue", { cache: "no-store" });
+        if (!response.ok) return;
+        const refreshedQueue = await response.json() as QueueItem[];
+        if (active) setQueueList(refreshedQueue);
+      } catch (error) {
+        console.error("Failed to refresh consultation queue:", error);
+      }
+    };
+
+    const refreshInterval = window.setInterval(() => void refreshQueue(), 30000);
+    return () => {
+      active = false;
+      window.clearInterval(refreshInterval);
+    };
+  }, []);
+
   const handleSelectPatient = (patientId: string, queueItem?: QueueItem) => {
-    const requestedQueue = queueItem || queueList.find((item) => item.patientId === patientId && item.status === "in-consultation") || queueList.find((item) => item.patientId === patientId);
+    const requestedQueue = queueItem?.status === "in-consultation"
+      ? queueItem
+      : queueList.find((item) => item.patientId === patientId && item.status === "in-consultation");
     if (
       requestedQueue &&
       currentUser?.role === "doctor" &&
@@ -231,10 +254,15 @@ export default function ConsultationPage() {
       return;
     }
 
+    if (!requestedQueue) {
+      setCompletedNotice("This patient is not currently in consultation.");
+      return;
+    }
+
     setSelectedPatientId(patientId);
     setCompletedNotice("");
     setDraftNotice("");
-    const q = queueItem || queueList.find((item) => item.patientId === patientId && item.status === "in-consultation") || queueList.find((item) => item.patientId === patientId);
+    const q = requestedQueue;
     const complaint = q?.chiefComplaint || "General consultation";
     if (q) {
       setSelectedQueueId(q.id);
@@ -264,18 +292,42 @@ export default function ConsultationPage() {
     setDraftNotice("");
     try {
       if (selectedQueueId) {
+        const closedQueueId = selectedQueueId;
         const response = await fetch("/api/opd-queue", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: selectedQueueId, status: "completed" }),
+          body: JSON.stringify({ id: closedQueueId, status: "completed" }),
         });
         if (!response.ok) {
           const res = await response.json();
           throw new Error(res.error || "Unable to mark consultation as complete.");
         }
-        setQueueList((prev) => prev.map((q) => q.id === selectedQueueId ? { ...q, status: "completed" } : q));
+
+        const refreshResponse = await fetch("/api/opd-queue", { cache: "no-store" });
+        const refreshedQueue = refreshResponse.ok
+          ? await refreshResponse.json() as QueueItem[]
+          : queueList.map((q) => q.id === closedQueueId ? { ...q, status: "completed" as const } : q);
+
+        setQueueList(refreshedQueue);
+        const nextQueue = currentUser?.role === "doctor"
+          ? refreshedQueue.find((q) => q.status === "in-consultation" && q.doctorId === currentUser.userId)
+          : refreshedQueue.find((q) => q.status === "in-consultation");
+
+        if (nextQueue) {
+          const nextPatient = patientList.find((patient) => patient.id === nextQueue.patientId);
+          if (nextPatient) {
+            setSelectedPatientId(nextPatient.id);
+            setSelectedQueueId(nextQueue.id);
+            const complaint = nextQueue.chiefComplaint || "General consultation";
+            setChiefComplaint(complaint);
+            loadClinicalDataForPatient(nextPatient.id, complaint);
+          }
+        } else {
+          setSelectedQueueId(null);
+          setChiefComplaint("");
+        }
       }
-      setCompletedNotice(`Consultation for ${activePatient.name} completed and closed successfully! Patient marked as Completed in the OPD Queue.`);
+      setCompletedNotice(`Consultation for ${activePatient?.name || "patient"} completed and closed successfully! Patient marked as Completed in the OPD Queue.`);
     } catch (err) {
       setCompletedNotice(err instanceof Error ? err.message : "Unable to complete consultation.");
     } finally {
@@ -283,8 +335,11 @@ export default function ConsultationPage() {
     }
   };
 
-  const activePatient = patientList.find((p) => p.id === selectedPatientId) || initialMockPatients[0];
-  const activeQueueEntry = queueList.find((q) => q.id === selectedQueueId || (q.patientId === activePatient.id && q.status === "in-consultation"));
+  const activePatient = selectedPatientId
+    ? patientList.find((p) => p.id === selectedPatientId) ?? null
+    : null;
+  const activeQueueEntry = queueList.find((q) => q.id === selectedQueueId && q.status === "in-consultation")
+    || (activePatient ? queueList.find((q) => q.patientId === activePatient.id && q.status === "in-consultation") : undefined);
   const inConsultationQueue = currentUser?.role === "doctor"
     ? queueList.filter((q) => q.status === "in-consultation" && q.doctorId === currentUser.userId)
     : queueList.filter((q) => q.status === "in-consultation");
@@ -297,9 +352,9 @@ export default function ConsultationPage() {
     activeQueueEntry.doctorId === currentUser.userId
   );
 
-  const patientMedications = activePatient.id === "p1" ? activeMedications : [];
-  const patientLabValues = activePatient.id === "p1" ? recentLabValues : [];
-  const patientPastVisits = activePatient.id === "p1" ? pastVisits : [];
+  const patientMedications = activePatient?.id === "p1" ? activeMedications : [];
+  const patientLabValues = activePatient?.id === "p1" ? recentLabValues : [];
+  const patientPastVisits = activePatient?.id === "p1" ? pastVisits : [];
 
   const filteredIcd = icdSearch ? icdCodes.filter(c => c.code.toLowerCase().includes(icdSearch.toLowerCase()) || c.desc.toLowerCase().includes(icdSearch.toLowerCase())) : [];
   const filteredDrugs = drugSearch ? drugs.filter(d => d.name.toLowerCase().includes(drugSearch.toLowerCase()) || d.genericName.toLowerCase().includes(drugSearch.toLowerCase())) : [];
@@ -323,6 +378,25 @@ export default function ConsultationPage() {
     { id: "labs" as const, label: "Lab Orders", icon: FlaskConical },
     { id: "diagnosis" as const, label: "Diagnosis", icon: FileSearch },
   ];
+
+  if (!activePatient) {
+    return (
+      <AppLayout>
+        <div className="mx-auto max-w-xl rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <Stethoscope className="mx-auto h-8 w-8 text-slate-400" />
+          <h2 className="mt-3 text-lg font-bold text-slate-900">No active consultation</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            {currentUser?.role === "doctor"
+              ? "There is no in-consultation patient assigned to you."
+              : "There are no patients currently in consultation."}
+          </p>
+          <Link href="/opd-queue" className="mt-4 inline-flex rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700">
+            Open Live OPD Queue
+          </Link>
+        </div>
+      </AppLayout>
+    );
+  }
 
   return (
     <AppLayout>
@@ -391,13 +465,15 @@ export default function ConsultationPage() {
                     ))}
                   </optgroup>
                 )}
-                <optgroup label={currentUser?.role === "doctor" ? "My Assigned Patients" : "All Registered Patients"}>
-                  {selectablePatientList.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.uhid})
-                    </option>
-                  ))}
-                </optgroup>
+                {selectablePatientList.length > 0 && (
+                  <optgroup label={currentUser?.role === "doctor" ? "My In-Consultation Patients" : "Active In-Consultation Patients"}>
+                    {selectablePatientList.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.uhid})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </div>
           </div>

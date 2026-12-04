@@ -99,6 +99,8 @@ export default function PatientsPage() {
   const [showEditPatientModal, setShowEditPatientModal] = useState(false);
   const [detailTab, setDetailTab] = useState<"demographics" | "visits" | "allergies" | "vitals" | "prescriptions" | "labs">("demographics");
   const [loadError, setLoadError] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
+  const [genderFilter, setGenderFilter] = useState("all");
 
   useEffect(() => {
     let active = true;
@@ -126,16 +128,17 @@ export default function PatientsPage() {
   }, []);
 
   const filteredPatients = useMemo(() => {
-    if (!searchQuery.trim()) return patientRecords;
-    const q = searchQuery.toLowerCase();
-    return patientRecords.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.phone.includes(q) ||
-        p.uhid.toLowerCase().includes(q) ||
-        (p.abhaId && p.abhaId.includes(q))
-    );
-  }, [patientRecords, searchQuery]);
+    const q = searchQuery.trim().toLowerCase();
+    return patientRecords.filter((patient) => {
+      const matchesSearch = !q ||
+        patient.name.toLowerCase().includes(q) ||
+        patient.phone.includes(q) ||
+        patient.uhid.toLowerCase().includes(q) ||
+        Boolean(patient.abhaId?.toLowerCase().includes(q));
+      const matchesGender = genderFilter === "all" || patient.gender.toLowerCase() === genderFilter;
+      return matchesSearch && matchesGender;
+    });
+  }, [patientRecords, searchQuery, genderFilter]);
 
   const stats = useMemo(() => {
     const activeThisMonth = 8;
@@ -205,12 +208,23 @@ export default function PatientsPage() {
                 className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 placeholder:text-slate-400"
               />
             </div>
-            <button className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors">
+            <button onClick={() => setShowFilters((open) => !open)} className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors">
               <Filter className="h-4 w-4" />
               Filters
             </button>
           </div>
         </div>
+        {showFilters && (
+          <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <label className="mb-1 block text-xs font-medium text-slate-600">Gender</label>
+            <select value={genderFilter} onChange={(event) => setGenderFilter(event.target.value)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none">
+              <option value="all">All genders</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+        )}
 
         {/* Data Table + Detail Panel */}
         <div className="flex gap-6">
