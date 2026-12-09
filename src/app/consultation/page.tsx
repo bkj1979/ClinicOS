@@ -79,6 +79,10 @@ export default function ConsultationPage() {
   const [completing, setCompleting] = useState(false);
   const [completedNotice, setCompletedNotice] = useState("");
   const [draftNotice, setDraftNotice] = useState("");
+  const [savedPrescriptionId, setSavedPrescriptionId] = useState<string | null>(null);
+  const [savedPrescriptionNo, setSavedPrescriptionNo] = useState<string | null>(null);
+  const [savedEncounterId, setSavedEncounterId] = useState<string | null>(null);
+  const [savingDraft, setSavingDraft] = useState(false);
 
   const [activeTab, setActiveTab] = useState<"soap" | "vitals" | "rx" | "labs" | "diagnosis">("soap");
   const [soap, setSoap] = useState(encounters[0].notes);
@@ -107,6 +111,9 @@ export default function ConsultationPage() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
 
   const loadClinicalDataForPatient = (patientId: string, complaint?: string) => {
+    setSavedPrescriptionId(null);
+    setSavedPrescriptionNo(null);
+    setSavedEncounterId(null);
     if (patientId === "p1") {
       setSoap(encounters[0].notes);
       setVitals({
@@ -274,6 +281,59 @@ export default function ConsultationPage() {
     loadClinicalDataForPatient(patientId, complaint);
   };
 
+  const saveConsultationPrescription = async () => {
+    if (!activePatient || rxItems.length === 0) return null;
+    const doctorId = activeQueueEntry?.doctorId || (currentUser?.role === "doctor" ? currentUser.userId : "u1");
+    const response = await fetch("/api/prescriptions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: savedPrescriptionId || undefined,
+        encounterId: savedEncounterId || undefined,
+        patientId: activePatient.id,
+        doctorId,
+        chiefComplaint: chiefComplaint || "General consultation",
+        vitals,
+        notes: soap,
+        diagnoses: diagnoses.length > 0
+          ? diagnoses.map((d) => (d.icdCode ? `${d.icdCode} - ${d.description}` : d.description))
+          : chiefComplaint
+            ? [chiefComplaint]
+            : ["OPD Consultation"],
+        encounterDiagnoses: diagnoses,
+        items: rxItems,
+        labOrders,
+        advice: soap.plan || "Follow prescribed dosage and review if symptoms persist.",
+      }),
+    });
+    const result = await response.json() as { id?: string; prescriptionNo?: string; encounterId?: string; error?: string };
+    if (!response.ok || !result.id) {
+      throw new Error(result.error || "Unable to save prescription to the database.");
+    }
+    setSavedPrescriptionId(result.id);
+    setSavedPrescriptionNo(result.prescriptionNo || null);
+    setSavedEncounterId(result.encounterId || null);
+    return result;
+  };
+
+  const handleSaveDraft = async () => {
+    if (!activePatient) return;
+    setSavingDraft(true);
+    setDraftNotice("");
+    try {
+      if (rxItems.length > 0) {
+        const saved = await saveConsultationPrescription();
+        setDraftNotice(`Draft clinical notes and prescription ${saved?.prescriptionNo || ""} for ${activePatient.name} saved to Prescriptions.`);
+      } else {
+        setDraftNotice(`Draft clinical notes for ${activePatient.name} saved.`);
+      }
+    } catch (err) {
+      setDraftNotice(err instanceof Error ? err.message : "Unable to save draft.");
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
   const handleCompleteAndClose = async () => {
     const canClose = currentUser?.role === "admin" || (
       currentUser?.role === "doctor" &&
@@ -291,6 +351,14 @@ export default function ConsultationPage() {
     setCompletedNotice("");
     setDraftNotice("");
     try {
+      let createdRxNo: string | null = savedPrescriptionNo;
+      if (rxItems.length > 0) {
+        const savedRx = await saveConsultationPrescription();
+        if (savedRx?.prescriptionNo) {
+          createdRxNo = savedRx.prescriptionNo;
+        }
+      }
+
       if (selectedQueueId) {
         const closedQueueId = selectedQueueId;
         const response = await fetch("/api/opd-queue", {
@@ -327,7 +395,11 @@ export default function ConsultationPage() {
           setChiefComplaint("");
         }
       }
-      setCompletedNotice(`Consultation for ${activePatient?.name || "patient"} completed and closed successfully! Patient marked as Completed in the OPD Queue.`);
+      setCompletedNotice(
+        createdRxNo
+          ? `Consultation for ${activePatient?.name || "patient"} completed and prescription ${createdRxNo} saved! Patient marked as Completed in the OPD Queue.`
+          : `Consultation for ${activePatient?.name || "patient"} completed and closed successfully! Patient marked as Completed in the OPD Queue.`
+      );
     } catch (err) {
       setCompletedNotice(err instanceof Error ? err.message : "Unable to complete consultation.");
     } finally {
@@ -487,6 +559,9 @@ export default function ConsultationPage() {
               <p className="font-semibold">{completedNotice}</p>
             </div>
             <div className="flex items-center gap-2">
+              <Link href="/prescriptions" className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 text-xs font-bold hover:bg-emerald-100 transition-colors shadow-sm">
+                View Prescriptions
+              </Link>
               <Link href="/opd-queue" className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 transition-colors shadow-sm">
                 View in OPD Queue
               </Link>
@@ -1062,10 +1137,11 @@ export default function ConsultationPage() {
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button
-              onClick={() => setDraftNotice(`Draft clinical notes for ${activePatient.name} saved successfully.`)}
-              className="flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+              onClick={() => void handleSaveDraft()}
+              disabled={savingDraft}
+              className="flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-50"
             >
-              <Save className="w-4 h-4 text-slate-500" /> Save Draft
+              <Save className="w-4 h-4 text-slate-500" /> {savingDraft ? "Saving..." : "Save Draft"}
             </button>
             <button
               onClick={() => window.print()}

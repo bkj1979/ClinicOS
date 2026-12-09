@@ -1,17 +1,19 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Pill, Search, Plus, Printer, Send, Eye, CheckCircle2, Clock,
   AlertTriangle, QrCode, FileText, Download, ChevronDown, ChevronUp,
-  Stethoscope, User, Shield, Phone, Calendar, Package, X,
+  Stethoscope, User, Shield, Phone, Calendar, Package, X, Trash2,
 } from "lucide-react";
 import { cn, formatDate, getStatusColor, getInitials, formatCurrency } from "@/lib/utils";
-import { prescriptions, encounters, patients as mockPatients, drugs } from "@/lib/mock-data";
+import { prescriptions as initialMockPrescriptions, patients as mockPatients, drugs } from "@/lib/mock-data";
 import AppLayout from "@/components/layout/app-layout";
 import { createPrescriptionPdf } from "@/lib/prescription-pdf";
 import { getPrescriptionVerificationQr } from "@/lib/prescription-qr";
-import type { Patient } from "@/lib/types";
+import type { Patient, Prescription, PrescriptionItem, User as ClinicUser } from "@/lib/types";
+import type { AuthUser } from "@/lib/auth-types";
 
 interface DrugInteractionItem {
   drug1: string;
@@ -47,10 +49,12 @@ const drugInteractions: DrugInteractionItem[] = [
 
 export default function PrescriptionsPage() {
   const [patientRecords, setPatientRecords] = useState<Patient[]>([]);
+  const [doctorRecords, setDoctorRecords] = useState<ClinicUser[]>([]);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [patientsLoaded, setPatientsLoaded] = useState(false);
   const [patientLoadError, setPatientLoadError] = useState("");
   const [documentActionError, setDocumentActionError] = useState("");
-  const [expandedRx, setExpandedRx] = useState<string | null>("prx2");
+  const [expandedRx, setExpandedRx] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [showInteractionPanel, setShowInteractionPanel] = useState(false);
   const [showNewRxModal, setShowNewRxModal] = useState(false);
@@ -62,21 +66,73 @@ export default function PrescriptionsPage() {
   const [shareQrError, setShareQrError] = useState("");
   const [shareFallback, setShareFallback] = useState(false);
   const [shareError, setShareError] = useState("");
-  const [prescriptionRecords, setPrescriptionRecords] = useState(prescriptions);
+  const [prescriptionRecords, setPrescriptionRecords] = useState<Prescription[]>(initialMockPrescriptions);
+  const [dispensingRxId, setDispensingRxId] = useState<string | null>(null);
+
+  // New Prescription modal state
+  const [newRxPatientId, setNewRxPatientId] = useState("");
+  const [newRxDoctorId, setNewRxDoctorId] = useState("");
+  const [newRxDiagnosis, setNewRxDiagnosis] = useState("");
+  const [newRxDrugSearch, setNewRxDrugSearch] = useState("");
+  const [newRxItems, setNewRxItems] = useState<PrescriptionItem[]>([]);
+  const [newRxAdvice, setNewRxAdvice] = useState("");
+  const [newRxFollowUpDate, setNewRxFollowUpDate] = useState("");
+  const [creatingRx, setCreatingRx] = useState(false);
+  const [newRxError, setNewRxError] = useState("");
 
   useEffect(() => {
     let active = true;
 
-    fetch("/api/patients")
-      .then(async (response) => {
+    Promise.all([
+      fetch("/api/patients", { cache: "no-store" }).then(async (response) => {
         const result = await response.json() as Patient[] | { error?: string };
         if (!response.ok || !Array.isArray(result)) {
           throw new Error("error" in result ? result.error : "Unable to load patients.");
         }
-        if (active) {
-          setPatientRecords(result);
-          setPatientLoadError("");
-          setPatientsLoaded(true);
+        return result;
+      }),
+      fetch("/api/prescriptions", { cache: "no-store" }).then(async (response) => {
+        const result = await response.json() as Prescription[] | { error?: string };
+        if (!response.ok || !Array.isArray(result)) {
+          throw new Error("error" in result ? result.error : "Unable to load prescriptions.");
+        }
+        return result;
+      }).catch(() => null),
+      fetch("/api/doctors", { cache: "no-store" }).then(async (response) => {
+        if (!response.ok) return [];
+        const result = await response.json();
+        return Array.isArray(result) ? (result as ClinicUser[]) : [];
+      }).catch(() => []),
+      fetch("/api/auth/me", { cache: "no-store" }).then(async (response) => {
+        if (!response.ok) return null;
+        const result = await response.json() as { user?: AuthUser };
+        return result.user ?? null;
+      }).catch(() => null),
+    ])
+      .then(([loadedPatients, loadedPrescriptions, loadedDoctors, signedInUser]) => {
+        if (!active) return;
+        setPatientRecords(loadedPatients);
+        setPatientLoadError("");
+        setPatientsLoaded(true);
+
+        if (loadedPrescriptions) {
+          setPrescriptionRecords(loadedPrescriptions);
+          if (loadedPrescriptions.length > 0) {
+            setExpandedRx(loadedPrescriptions[0].id);
+          }
+        }
+        if (loadedDoctors.length > 0) {
+          setDoctorRecords(loadedDoctors);
+        }
+        setCurrentUser(signedInUser);
+
+        if (loadedPatients.length > 0) {
+          setNewRxPatientId((prev) => prev || loadedPatients[0].id);
+        }
+        if (signedInUser?.role === "doctor") {
+          setNewRxDoctorId(signedInUser.userId);
+        } else if (loadedDoctors.length > 0) {
+          setNewRxDoctorId((prev) => prev || loadedDoctors[0].id);
         }
       })
       .catch((error: unknown) => {
@@ -247,6 +303,87 @@ export default function PrescriptionsPage() {
     }
   };
 
+  const handleDispensePrescription = async (rxId: string) => {
+    setDispensingRxId(rxId);
+    setDocumentActionError("");
+    try {
+      const response = await fetch("/api/prescriptions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: rxId, status: "dispensed" }),
+      });
+      const result = await response.json() as Prescription | { error?: string };
+      if (!response.ok || !("id" in result)) {
+        throw new Error("error" in result ? result.error : "Unable to mark prescription as dispensed.");
+      }
+      setPrescriptionRecords((current) => current.map((record) => record.id === rxId ? result : record));
+    } catch (error) {
+      setDocumentActionError(error instanceof Error ? error.message : "Unable to dispense prescription.");
+    } finally {
+      setDispensingRxId(null);
+    }
+  };
+
+  const handleCreatePrescription = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setNewRxError("");
+    const patientId = newRxPatientId || (patientRecords[0]?.id ?? "");
+    const doctorId = newRxDoctorId || (doctorRecords[0]?.id ?? "");
+
+    if (!patientId) {
+      setNewRxError("Please select a patient.");
+      return;
+    }
+    if (!doctorId) {
+      setNewRxError("Please select a prescribing doctor.");
+      return;
+    }
+    if (newRxItems.length === 0) {
+      setNewRxError("Please search and add at least one medicine.");
+      return;
+    }
+
+    setCreatingRx(true);
+    try {
+      const response = await fetch("/api/prescriptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          patientId,
+          doctorId,
+          diagnoses: newRxDiagnosis ? [newRxDiagnosis] : ["OPD Consultation"],
+          items: newRxItems,
+          advice: newRxAdvice,
+          followUpDate: newRxFollowUpDate || undefined,
+        }),
+      });
+      const result = await response.json() as Prescription | { error?: string };
+      if (!response.ok || !("id" in result)) {
+        throw new Error("error" in result ? result.error : "Unable to create prescription.");
+      }
+      setPrescriptionRecords((current) => [result, ...current]);
+      setExpandedRx(result.id);
+      setNewRxDiagnosis("");
+      setNewRxDrugSearch("");
+      setNewRxItems([]);
+      setNewRxAdvice("");
+      setNewRxFollowUpDate("");
+      setShowNewRxModal(false);
+    } catch (error) {
+      setNewRxError(error instanceof Error ? error.message : "Unable to create prescription.");
+    } finally {
+      setCreatingRx(false);
+    }
+  };
+
+  const filteredModalDrugs = newRxDrugSearch
+    ? drugs.filter(
+        (d) =>
+          d.name.toLowerCase().includes(newRxDrugSearch.toLowerCase()) ||
+          d.genericName.toLowerCase().includes(newRxDrugSearch.toLowerCase())
+      )
+    : [];
+
   const filteredRx = prescriptionRecords.filter(
     (rx) =>
       rx.patientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -369,38 +506,42 @@ export default function PrescriptionsPage() {
           {filteredRx.map((rx) => {
             const isExpanded = expandedRx === rx.id;
             const patientData = patientRecords.find((p) => p.id === rx.patientId);
+            const doctorData = doctorRecords.find((d) => d.id === rx.doctorId);
 
             return (
               <div key={rx.id} className="bg-white rounded-xl border border-slate-200 overflow-hidden hover:shadow-md transition-shadow">
                 {/* Prescription Header */}
-                <button
-                  onClick={() => setExpandedRx(isExpanded ? null : rx.id)}
-                  className="w-full text-left px-5 py-4 flex items-center gap-4"
-                >
-                  <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center text-white text-sm font-bold shrink-0">
-                    Rx
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono text-sm font-semibold text-emerald-700">{rx.prescriptionNo}</span>
-                      <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-medium", getStatusColor(rx.status))}>
-                        {rx.status}
-                      </span>
+                <div className="px-5 py-4 flex items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedRx(isExpanded ? null : rx.id)}
+                    className="flex-1 min-w-0 flex items-center gap-4 text-left"
+                  >
+                    <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center text-white text-sm font-bold shrink-0">
+                      Rx
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-slate-500 mt-0.5">
-                      <span className="font-medium text-slate-700">{rx.patientName}</span>
-                      <span>•</span>
-                      <span>{rx.doctorName}</span>
-                      <span>•</span>
-                      <span>{formatDate(rx.date)}</span>
-                      <span>•</span>
-                      <span>{rx.items.length} items</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-sm font-semibold text-emerald-700">{rx.prescriptionNo}</span>
+                        <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-medium", getStatusColor(rx.status))}>
+                          {rx.status}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 text-xs text-slate-500 mt-0.5 flex-wrap">
+                        <span className="font-medium text-slate-700">{rx.patientName}</span>
+                        <span>•</span>
+                        <span>{rx.doctorName}</span>
+                        <span>•</span>
+                        <span>{formatDate(rx.date)}</span>
+                        <span>•</span>
+                        <span>{rx.items.length} items</span>
+                      </div>
                     </div>
-                  </div>
+                  </button>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={(e) => { e.stopPropagation(); printPrescription(rx.id); }}
+                      onClick={() => printPrescription(rx.id)}
                       disabled={!patientsLoaded || !patientData}
                       aria-label={`Print prescription ${rx.prescriptionNo}`}
                       title={!patientsLoaded ? "Loading patient records" : patientLoadError || (patientData ? "Print prescription" : "Patient details are unavailable")}
@@ -410,7 +551,7 @@ export default function PrescriptionsPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={(e) => { e.stopPropagation(); openShareDialog(rx.id); }}
+                      onClick={() => openShareDialog(rx.id)}
                       disabled={!patientsLoaded || Boolean(patientLoadError) || !patientData?.phone}
                       aria-label={`Send e-Rx for ${rx.patientName}`}
                       title={!patientsLoaded ? "Loading patient records" : patientLoadError || (patientData?.phone ? "Share prescription PDF" : "Patient mobile number is missing")}
@@ -418,9 +559,16 @@ export default function PrescriptionsPage() {
                     >
                       <Send className="w-4 h-4" />
                     </button>
-                    {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                    <button
+                      type="button"
+                      onClick={() => setExpandedRx(isExpanded ? null : rx.id)}
+                      aria-label={isExpanded ? "Collapse prescription" : "Expand prescription"}
+                      className="p-1 rounded-lg hover:bg-slate-100 text-slate-400"
+                    >
+                      {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </button>
                   </div>
-                </button>
+                </div>
 
                 {/* Expanded Detail */}
                 {isExpanded && (
@@ -438,9 +586,11 @@ export default function PrescriptionsPage() {
                           <div className="text-right">
                             <p className="text-sm font-bold text-slate-800">{rx.doctorName}</p>
                             <p className="text-xs text-slate-500">
-                              {rx.doctorId === "u1" ? "General Medicine" : rx.doctorId === "u2" ? "Cardiology" : "Specialist"}
+                              {doctorData?.specialization || (rx.doctorId === "u1" ? "General Medicine" : rx.doctorId === "u2" ? "Cardiology" : "General Medicine")}
                             </p>
-                            <p className="text-xs text-slate-500">Reg. No: {rx.doctorId === "u1" ? "KMC-45678" : "KMC-45679"}</p>
+                            <p className="text-xs text-slate-500">
+                              Reg. No: {doctorData?.registrationNo || (rx.doctorId === "u1" ? "KMC-45678" : rx.doctorId === "u2" ? "KMC-45679" : "KMC-Registered")}
+                            </p>
                           </div>
                         </div>
                       </div>
@@ -582,8 +732,13 @@ export default function PrescriptionsPage() {
                           <Send className="w-3.5 h-3.5" /> Send e-Rx
                         </button>
                         {rx.status !== "dispensed" && (
-                          <button onClick={() => setPrescriptionRecords((current) => current.map((record) => record.id === rx.id ? { ...record, status: "dispensed" } : record))} className="flex items-center gap-1 px-3 py-1.5 bg-emerald-500 text-white rounded text-xs font-medium hover:bg-emerald-600">
-                            <Package className="w-3.5 h-3.5" /> Dispense
+                          <button
+                            type="button"
+                            onClick={() => void handleDispensePrescription(rx.id)}
+                            disabled={dispensingRxId === rx.id}
+                            className="flex items-center gap-1 px-3 py-1.5 bg-emerald-500 text-white rounded text-xs font-medium hover:bg-emerald-600 disabled:opacity-50"
+                          >
+                            <Package className="w-3.5 h-3.5" /> {dispensingRxId === rx.id ? "Dispensing..." : "Dispense"}
                           </button>
                         )}
                       </div>
@@ -680,58 +835,181 @@ export default function PrescriptionsPage() {
 
         {/* New Prescription Modal */}
         {showNewRxModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl mx-4 max-h-[85vh] overflow-y-auto">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto">
               <div className="px-6 py-4 border-b flex items-center justify-between">
                 <h2 className="text-lg font-bold text-slate-800">New Prescription</h2>
-                <button onClick={() => setShowNewRxModal(false)} className="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+                <button
+                  type="button"
+                  onClick={() => { setShowNewRxModal(false); setNewRxError(""); }}
+                  className="text-slate-400 hover:text-slate-600 text-xl"
+                >
+                  &times;
+                </button>
               </div>
-              <div className="p-6 space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Patient *</label>
-                    <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white">
-                      {(patientRecords.length ? patientRecords : mockPatients).map((p) => <option key={p.id}>{p.name} ({p.uhid})</option>)}
-                    </select>
+              <form onSubmit={(e) => void handleCreatePrescription(e)}>
+                <div className="p-6 space-y-4">
+                  {newRxError && (
+                    <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                      {newRxError}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Patient *</label>
+                      <select
+                        value={newRxPatientId}
+                        onChange={(e) => setNewRxPatientId(e.target.value)}
+                        className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-slate-900"
+                      >
+                        {(patientRecords.length ? patientRecords : mockPatients).map((p) => (
+                          <option key={p.id} value={p.id}>{p.name} ({p.uhid})</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Doctor *</label>
+                      <select
+                        value={newRxDoctorId}
+                        onChange={(e) => setNewRxDoctorId(e.target.value)}
+                        className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-slate-900"
+                      >
+                        {doctorRecords.length > 0 ? (
+                          doctorRecords.map((doc) => (
+                            <option key={doc.id} value={doc.id}>
+                              {doc.name} — {doc.specialization || "General Medicine"}
+                            </option>
+                          ))
+                        ) : (
+                          <option value="">Loading doctors...</option>
+                        )}
+                      </select>
+                    </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Doctor *</label>
-                    <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white">
-                      <option>Dr. Priya Sharma - General Medicine</option>
-                      <option>Dr. Rajesh Patel - Cardiology</option>
-                      <option>Dr. Ananya Reddy - Dermatology</option>
-                    </select>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Diagnosis</label>
+                    <input
+                      type="text"
+                      value={newRxDiagnosis}
+                      onChange={(e) => setNewRxDiagnosis(e.target.value)}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-slate-900"
+                      placeholder="Enter diagnosis (e.g., Viral Fever, Type 2 Diabetes)..."
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Add Medicines *</label>
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                      <input
+                        type="text"
+                        value={newRxDrugSearch}
+                        onChange={(e) => setNewRxDrugSearch(e.target.value)}
+                        className="w-full pl-10 pr-4 py-2 border rounded-lg text-sm bg-white text-slate-900"
+                        placeholder="Search drug name or generic name..."
+                      />
+                      {newRxDrugSearch && filteredModalDrugs.length > 0 && (
+                        <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl z-20 max-h-48 overflow-y-auto">
+                          {filteredModalDrugs.map((drug) => (
+                            <button
+                              type="button"
+                              key={drug.id}
+                              onClick={() => {
+                                setNewRxItems((prev) => [
+                                  ...prev,
+                                  {
+                                    id: `rx-${Date.now()}-${prev.length + 1}`,
+                                    drugName: drug.name,
+                                    genericName: drug.genericName,
+                                    dosage: drug.strength,
+                                    frequency: "Twice daily (BD)",
+                                    duration: "5 days",
+                                    route: "Oral",
+                                    instructions: "Take after food",
+                                    quantity: 10,
+                                    beforeAfterFood: "after",
+                                  },
+                                ]);
+                                setNewRxDrugSearch("");
+                              }}
+                              className="w-full text-left px-3 py-2 hover:bg-emerald-50 text-sm border-b border-slate-100 last:border-0 flex items-center justify-between"
+                            >
+                              <div>
+                                <span className="font-medium text-slate-800">{drug.name}</span>
+                                <span className="ml-2 text-xs text-slate-500">({drug.genericName})</span>
+                              </div>
+                              <span className="text-xs font-semibold text-emerald-700">+ Add</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  {newRxItems.length > 0 ? (
+                    <div className="border rounded-lg divide-y divide-slate-100">
+                      {newRxItems.map((item, idx) => (
+                        <div key={item.id} className="p-2.5 flex items-center justify-between gap-2 text-xs">
+                          <div>
+                            <p className="font-semibold text-slate-800">{item.drugName}</p>
+                            <p className="text-slate-500">{item.dosage} • {item.frequency} • {item.duration} • Qty: {item.quantity}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setNewRxItems((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-red-500 hover:text-red-700 p-1"
+                            aria-label={`Remove ${item.drugName}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-4 bg-slate-50 rounded-lg text-center text-sm text-slate-500">
+                      <Pill className="w-6 h-6 mx-auto mb-1 opacity-50" />
+                      Search and select drugs above. For full prescribing workflow, use the{" "}
+                      <Link href="/consultation" className="text-emerald-600 underline font-medium">
+                        Consultation page
+                      </Link>.
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Advice</label>
+                    <textarea
+                      value={newRxAdvice}
+                      onChange={(e) => setNewRxAdvice(e.target.value)}
+                      className="w-full px-3 py-2 border rounded-lg text-sm resize-none bg-white text-slate-900"
+                      rows={2}
+                      placeholder="Patient advice..."
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Follow-up Date</label>
+                    <input
+                      type="date"
+                      value={newRxFollowUpDate}
+                      onChange={(e) => setNewRxFollowUpDate(e.target.value)}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-slate-900"
+                    />
                   </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Diagnosis</label>
-                  <input className="w-full px-3 py-2 border rounded-lg text-sm" placeholder="Search ICD codes or diagnosis..." />
+                <div className="px-6 py-4 border-t flex justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={creatingRx}
+                    onClick={() => { setShowNewRxModal(false); setNewRxError(""); }}
+                    className="px-4 py-2 border rounded-lg text-sm text-slate-600 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={creatingRx}
+                    className="px-4 py-2 bg-emerald-500 text-white rounded-lg text-sm font-medium hover:bg-emerald-600 disabled:opacity-50"
+                  >
+                    {creatingRx ? "Creating..." : "Create Prescription"}
+                  </button>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Add Medicines</label>
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                    <input className="w-full pl-10 pr-4 py-2 border rounded-lg text-sm" placeholder="Search drug name..." />
-                  </div>
-                </div>
-                <div className="p-4 bg-slate-50 rounded-lg text-center text-sm text-slate-400">
-                  <Pill className="w-6 h-6 mx-auto mb-1 opacity-50" />
-                  Search and add drugs above. For full prescribing workflow, use the <a href="/consultation" className="text-emerald-600 underline">Consultation page</a>.
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Advice</label>
-                  <textarea className="w-full px-3 py-2 border rounded-lg text-sm resize-none" rows={2} placeholder="Patient advice..." />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Follow-up Date</label>
-                  <input type="date" className="w-full px-3 py-2 border rounded-lg text-sm" />
-                </div>
-              </div>
-              <div className="px-6 py-4 border-t flex justify-end gap-2">
-                <button onClick={() => setShowNewRxModal(false)} className="px-4 py-2 border rounded-lg text-sm text-slate-600 hover:bg-slate-50">Cancel</button>
-                <button onClick={() => { setShowNewRxModal(false); alert("Prescription created!"); }}
-                  className="px-4 py-2 bg-emerald-500 text-white rounded-lg text-sm font-medium hover:bg-emerald-600">Create Prescription</button>
-              </div>
+              </form>
             </div>
           </div>
         )}
