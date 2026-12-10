@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AuthUser } from "@/lib/auth-types";
+import { appName } from "@/lib/app-config";
 
 const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -54,6 +55,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState("");
   const [opdQueueCount, setOpdQueueCount] = useState(0);
+  const [requestedAppointmentCount, setRequestedAppointmentCount] = useState(0);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationsLoading, setNotificationsLoading] = useState(true);
+  const [notificationsError, setNotificationsError] = useState("");
 
   const centres = ["ClinicOS - Koramangala", "ClinicOS - Indiranagar", "ClinicOS - HSR Layout"];
 
@@ -85,28 +90,63 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (!user) return;
 
     let active = true;
-    const loadQueueCount = async () => {
+    const loadNotifications = async () => {
       try {
-        const response = await fetch("/api/opd-queue", { cache: "no-store" });
-        if (!response.ok) throw new Error("Unable to load the OPD queue.");
-        const queue = await response.json() as Array<{ doctorId: string; status: string }>;
-        const activeEntries = queue.filter((entry) => {
-          if (entry.status !== "waiting" && entry.status !== "in-consultation") return false;
-          return user.role !== "doctor" || entry.doctorId === user.userId;
-        });
-        if (active) setOpdQueueCount(activeEntries.length);
-      } catch {
-        if (active) setOpdQueueCount(0);
+        const [queueResponse, appointmentsResponse] = await Promise.all([
+          fetch("/api/opd-queue?summary=notifications", { cache: "no-store" }),
+          fetch("/api/appointments?summary=notifications", { cache: "no-store" }),
+        ]);
+        if (!queueResponse.ok || !appointmentsResponse.ok) {
+          throw new Error("Unable to load current notifications.");
+        }
+
+        const [queueSummary, appointmentSummary] = await Promise.all([
+          queueResponse.json() as Promise<{ activeQueueCount?: unknown }>,
+          appointmentsResponse.json() as Promise<{ requestedAppointmentCount?: unknown }>,
+        ]);
+        const activeQueueCount = queueSummary.activeQueueCount;
+        const requestedAppointmentCount = appointmentSummary.requestedAppointmentCount;
+        if (
+          typeof activeQueueCount !== "number" ||
+          !Number.isInteger(activeQueueCount) ||
+          activeQueueCount < 0 ||
+          typeof requestedAppointmentCount !== "number" ||
+          !Number.isInteger(requestedAppointmentCount) ||
+          requestedAppointmentCount < 0
+        ) {
+          throw new Error("The notification data returned by the clinic is invalid.");
+        }
+
+        if (active) {
+          setOpdQueueCount(activeQueueCount);
+          setRequestedAppointmentCount(requestedAppointmentCount);
+          setNotificationsError("");
+        }
+      } catch (error: unknown) {
+        if (active) {
+          setNotificationsError(error instanceof Error ? error.message : "Unable to load current notifications.");
+        }
+      } finally {
+        if (active) setNotificationsLoading(false);
       }
     };
 
-    void loadQueueCount();
-    const refreshInterval = window.setInterval(() => void loadQueueCount(), 30000);
+    void loadNotifications();
+    const refreshInterval = window.setInterval(() => void loadNotifications(), 30000);
     return () => {
       active = false;
       window.clearInterval(refreshInterval);
     };
   }, [user]);
+
+  useEffect(() => {
+    if (!notificationsOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNotificationsOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [notificationsOpen]);
 
   const handleSignOut = async () => {
     setAuthError("");
@@ -130,6 +170,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const initials = user.name.split(/\s+/).slice(-2).map((part) => part[0]).join("").toUpperCase();
   const displayName = user.name.startsWith("Dr.") ? user.name : `Dr. ${user.name}`;
+  const notificationCount = opdQueueCount + requestedAppointmentCount;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -150,9 +191,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-gradient-to-br from-emerald-400 to-teal-500">
             <Stethoscope className="w-5 h-5 text-white" />
           </div>
-          <div>
-            <h1 className="text-lg font-bold tracking-tight text-white">ClinicOS</h1>
-            <p className="text-[10px] text-slate-300 font-medium uppercase tracking-widest">Intelligent Practice OS</p>
+          <div className="min-w-0">
+            <h1 className="max-w-full truncate text-lg font-bold tracking-tight text-white">{appName}</h1>
+            <p className="truncate text-[10px] text-slate-300 font-medium uppercase tracking-widest">Intelligent Practice OS</p>
           </div>
           <button className="ml-auto lg:hidden" onClick={() => setSidebarOpen(false)}>
             <X className="w-5 h-5" />
@@ -240,26 +281,112 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <button className="lg:hidden" onClick={() => setSidebarOpen(true)}>
                 <Menu className="w-5 h-5 text-slate-600" />
               </button>
-              {/* Search */}
-              <div className="hidden sm:flex items-center gap-2 bg-slate-100 rounded-lg px-3 py-1.5 w-72 border border-slate-200">
-                <Search className="w-4 h-4 text-slate-500" />
+              {/* Quick patient lookup */}
+              <form
+                role="search"
+                aria-label="Quick patient lookup"
+                action="/patients"
+                method="get"
+                className="hidden sm:flex items-center gap-2 bg-slate-100 rounded-lg px-3 py-1.5 w-80 border border-slate-200"
+                title="Quick lookup opens the Patient Registry with matching records."
+              >
+                <Search aria-hidden="true" className="w-4 h-4 shrink-0 text-slate-500" />
                 <input
-                  type="text"
-                  placeholder="Search patients, prescriptions..."
+                  type="search"
+                  name="search"
+                  aria-label="Find a patient by name, phone, UHID, or ABHA ID"
+                  placeholder="Find patient by name, phone, UHID, or ABHA ID"
                   className="bg-transparent text-sm text-slate-900 placeholder:text-slate-500 outline-none w-full"
                 />
-                <kbd className="hidden md:inline text-[10px] text-slate-400 bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono">
-                  ⌘K
-                </kbd>
-              </div>
+                <button
+                  type="submit"
+                  aria-label="Open matching patients in the Patient Registry"
+                  className="rounded p-1 text-slate-500 hover:bg-white hover:text-emerald-700"
+                >
+                  <Search aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </form>
             </div>
 
             <div className="flex items-center gap-2">
-              {/* Notifications */}
-              <button className="relative p-2 rounded-lg hover:bg-slate-100 transition-colors">
-                <Bell className="w-5 h-5 text-slate-500" />
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full" />
-              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label={notificationCount > 0 ? `Notifications, ${notificationCount} active` : "Notifications"}
+                  aria-expanded={notificationsOpen}
+                  aria-controls="notifications-panel"
+                  onClick={() => setNotificationsOpen((open) => !open)}
+                  className="relative rounded-lg p-2 transition-colors hover:bg-slate-100"
+                >
+                  <Bell aria-hidden="true" className="h-5 w-5 text-slate-500" />
+                  {notificationCount > 0 && (
+                    <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold text-white">
+                      {notificationCount > 99 ? "99+" : notificationCount}
+                    </span>
+                  )}
+                </button>
+                {notificationsOpen && (
+                  <>
+                    <div className="fixed inset-0 z-30" aria-hidden="true" onClick={() => setNotificationsOpen(false)} />
+                    <section
+                      id="notifications-panel"
+                      role="region"
+                      aria-label="Notifications"
+                      className="absolute right-0 top-full z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+                    >
+                      <div className="flex items-start justify-between border-b border-slate-100 px-4 py-3">
+                        <div>
+                          <h2 className="text-sm font-semibold text-slate-900">Notifications</h2>
+                          <p className="mt-0.5 text-xs text-slate-500">Current clinic activity</p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="Close notifications"
+                          onClick={() => setNotificationsOpen(false)}
+                          className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                      {notificationsError ? (
+                        <p role="alert" className="px-4 py-4 text-sm text-red-700">{notificationsError}</p>
+                      ) : notificationsLoading ? (
+                        <p role="status" className="px-4 py-4 text-sm text-slate-500">Loading notifications...</p>
+                      ) : notificationCount === 0 ? (
+                        <p className="px-4 py-5 text-center text-sm text-slate-500">You’re all caught up. No pending requests or active queue patients.</p>
+                      ) : (
+                        <ul className="divide-y divide-slate-100">
+                          {requestedAppointmentCount > 0 && (
+                            <li>
+                              <Link
+                                href="/appointments"
+                                onClick={() => setNotificationsOpen(false)}
+                                className="block px-4 py-3 hover:bg-slate-50"
+                              >
+                                <span className="block text-sm font-medium text-slate-800">Appointment requests</span>
+                                <span className="mt-1 block text-xs text-slate-500">{requestedAppointmentCount} waiting for confirmation</span>
+                              </Link>
+                            </li>
+                          )}
+                          {opdQueueCount > 0 && (
+                            <li>
+                              <Link
+                                href="/opd-queue"
+                                onClick={() => setNotificationsOpen(false)}
+                                className="block px-4 py-3 hover:bg-slate-50"
+                              >
+                                <span className="block text-sm font-medium text-slate-800">Active OPD queue</span>
+                                <span className="mt-1 block text-xs text-slate-500">{opdQueueCount} patients waiting or in consultation</span>
+                              </Link>
+                            </li>
+                          )}
+                        </ul>
+                      )}
+                      <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-400">Refreshes automatically every 30 seconds</p>
+                    </section>
+                  </>
+                )}
+              </div>
 
               {/* Profile Dropdown */}
               <div className="relative">

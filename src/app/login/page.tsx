@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, ShieldCheck, Stethoscope } from "lucide-react";
+import { appName } from "@/lib/app-config";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -23,7 +24,7 @@ export default function LoginPage() {
       google_invalid_state: "The Google sign-in session expired or could not be verified. Please try again.",
       google_failed: "Google sign-in could not be completed. Please try again.",
       google_unverified: "Google could not verify the email address for that account.",
-      google_account_not_found: "That verified Google email is not linked to an active ClinicOS account. Ask your administrator to add the matching login ID.",
+      google_account_not_found: `That verified Google email is not linked to an active ${appName} account. Ask your administrator to add the matching login ID.`,
     };
     const oauthError = url.searchParams.get("error");
     if (oauthError) {
@@ -44,7 +45,7 @@ export default function LoginPage() {
         if (active && response.ok) setGoogleEnabled(Boolean(result.enabled));
       }),
     ]).catch((cause: unknown) => {
-      if (active) setError((current) => current || (cause instanceof Error ? cause.message : "Unable to connect to ClinicOS."));
+      if (active) setError((current) => current || (cause instanceof Error ? cause.message : `Unable to connect to ${appName}.`));
     });
     return () => { active = false; };
   }, [router]);
@@ -82,7 +83,7 @@ export default function LoginPage() {
         <div className="absolute -bottom-36 right-0 h-96 w-96 rounded-full bg-teal-500/15 blur-3xl" />
         <Link href="/" className="relative flex w-fit items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500"><Stethoscope className="h-6 w-6" /></span>
-          <span><span className="block text-xl font-bold">ClinicOS</span><span className="block text-[10px] uppercase tracking-[0.2em] text-slate-400">Practice, connected</span></span>
+          <span><span className="block text-xl font-bold">{appName}</span><span className="block text-[10px] uppercase tracking-[0.2em] text-slate-400">Practice, connected</span></span>
         </Link>
         <div className="relative max-w-xl pb-16">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-emerald-200"><ShieldCheck className="h-4 w-4" /> Private workspace for your care team</div>
@@ -101,11 +102,11 @@ export default function LoginPage() {
       <section className="flex min-h-screen items-center justify-center px-6 py-10">
         <div className="w-full max-w-md">
           <Link href="/" className="mb-10 inline-flex items-center gap-2 text-sm text-slate-500 transition hover:text-emerald-700">
-            <ArrowLeft className="h-4 w-4" /> Back to ClinicOS
+            <ArrowLeft className="h-4 w-4" /> Back to {appName}
           </Link>
           <div className="mb-8 lg:hidden">
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-700 text-white"><Stethoscope className="h-6 w-6" /></span>
-            <p className="mt-3 text-xl font-bold">ClinicOS</p>
+            <p className="mt-3 text-xl font-bold">{appName}</p>
           </div>
           <p className="text-sm font-semibold text-emerald-700">WELCOME BACK</p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950">Sign in to your clinic</h2>
@@ -150,7 +151,7 @@ export default function LoginPage() {
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
             <p className="text-xs leading-5 text-slate-500">Your account is private to your clinic. Ask an administrator to set or reset your password if you need help signing in.</p>
           </div>
-          <p className="mt-8 text-center text-xs text-slate-400">ClinicOS · Secure access for your care team</p>
+          <p className="mt-8 text-center text-xs text-slate-400">{appName} · Secure access for your care team</p>
         </div>
       </section>
     </main>

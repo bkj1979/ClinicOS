@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, Clock3, Plus, Save, Trash2 } from "lucide-react";
 import { DoctorMobileHeader, DoctorMobileNavigation } from "@/components/doctor-mobile/navigation";
+import { appName } from "@/lib/app-config";
 import type { PrescriptionItem } from "@/lib/types";
 
 interface ChartData {
@@ -222,7 +223,7 @@ export default function DoctorMobilePatientPage() {
         ) : error && !patient ? (
           <div className="rounded-xl border border-red-200 bg-white p-4">
             <p role="alert" className="text-sm text-red-700">{error}</p>
-            {signInRequired && <Link href={`/login?next=${encodeURIComponent(`/doctor/patients/${patientId}`)}`} className="mt-3 inline-block text-sm font-medium text-emerald-800">Sign in to ClinicOS</Link>}
+            {signInRequired && <Link href={`/login?next=${encodeURIComponent(`/doctor/patients/${patientId}`)}`} className="mt-3 inline-block text-sm font-medium text-emerald-800">Sign in to {appName}</Link>}
           </div>
         ) : patient ? (
           <>

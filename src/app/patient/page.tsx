@@ -12,6 +12,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { APPOINTMENT_TIME_SLOTS } from "@/lib/appointment-scheduling";
+import { appName } from "@/lib/app-config";
 import type { PrescriptionItem } from "@/lib/types";
 
 const todayDate = new Date().toISOString().slice(0, 10);
@@ -186,7 +187,7 @@ export default function PatientPortalPage() {
           <a href="/patient" className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-xl font-bold text-white">+</span>
             <span>
-              <span className="block font-bold">ClinicOS</span>
+              <span className="block font-bold">{appName}</span>
               <span className="block text-xs text-slate-500">Patient app</span>
             </span>
           </a>

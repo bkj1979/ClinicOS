@@ -107,6 +107,16 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) to see the ClinicOS landing page. Choose **Sign in** to access the clinic workspace. On first run, the one-time setup screen asks the clinic administrator to set a password; administrators can set passwords for other staff accounts in **Settings → Users & Roles**. Login IDs use each user's email in the Users table.
 
+#### Configure the application name
+
+The default application name is **ClinicOS**. To use a different name in the app header, login screen, browser title, and patient/doctor app labels, set `NEXT_PUBLIC_APP_NAME` in `.env.local` or your deployment environment:
+
+```text
+NEXT_PUBLIC_APP_NAME=Your Clinic App
+```
+
+Restart the development server after changing `.env.local`; for deployments, rebuild and redeploy. This is a public display value, not a secret. Clinic and centre names in clinic records are configured separately.
+
 ClinicOS stores login IDs, roles, and salted password hashes in the SQLite `auth_users` table; it never stores or displays plaintext passwords. The `auth_sessions` table stores hashed session tokens. Account roles (`doctor`, `receptionist`, `pharmacist`, `nurse`, `lab_tech`, `admin`) are synchronized from the `users` table. The `admin@clinicos.in` account has administrator access; other seeded accounts retain their listed roles. Use **My Profile** to change your own password and **Sign Out** to end your session.
 
 Administrators can add staff from **Settings → Users & Roles → Add User**. Enter the name and select a role; the login ID is generated from the name (for example, **Dr Hitendra Pandey** becomes `hitendra.pandey@clinicos.in`). After creating the account, choose **Set password** in the account list. New accounts are saved in both `users` and `auth_users`.

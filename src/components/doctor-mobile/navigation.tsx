@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { CalendarDays, ClipboardList, Download, MonitorSmartphone } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePathname } from "next/navigation";
+import { appName } from "@/lib/app-config";
 
 const items = [
   { href: "/doctor", label: "Today", icon: CalendarDays },
@@ -16,7 +17,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-export function DoctorMobileHeader({ title = "ClinicOS Doctor" }: { title?: string }) {
+export function DoctorMobileHeader({ title = `${appName} Doctor` }: { title?: string }) {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   useEffect(() => {
@@ -42,15 +43,15 @@ export function DoctorMobileHeader({ title = "ClinicOS Doctor" }: { title?: stri
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
-        <Link href="/doctor" className="flex items-center gap-2 font-semibold text-slate-900">
+        <Link href="/doctor" className="flex min-w-0 items-center gap-2 font-semibold text-slate-900">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-700 text-lg font-bold text-white">+</span>
-          <span>{title}</span>
+          <span className="truncate">{title}</span>
         </Link>
         <div className="flex items-center gap-1">
           {installPrompt && <button onClick={() => void install()} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium text-emerald-800 hover:bg-emerald-50"><Download className="h-4 w-4" /><span className="hidden sm:inline">Install app</span></button>}
           <Link href="/dashboard" className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100">
             <MonitorSmartphone className="h-4 w-4" />
-            <span className="hidden sm:inline">Full ClinicOS</span>
+            <span className="hidden sm:inline">Full {appName}</span>
             <span className="sm:hidden">Desktop</span>
           </Link>
         </div>

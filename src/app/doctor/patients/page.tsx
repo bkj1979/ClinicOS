@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Search, UserRound, ChevronRight, RefreshCw } from "lucide-react";
 import { DoctorMobileHeader, DoctorMobileNavigation } from "@/components/doctor-mobile/navigation";
+import { appName } from "@/lib/app-config";
 
 interface PatientSummary {
   id: string;
@@ -72,7 +73,7 @@ export default function DoctorMobilePatientsPage() {
         {error && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2">
             <p role="alert" className="text-sm text-red-700">{error}</p>
-            {signInRequired && <Link href={`/login?next=${encodeURIComponent("/doctor/patients")}`} className="mt-2 inline-block text-sm font-medium text-emerald-800">Sign in to ClinicOS</Link>}
+            {signInRequired && <Link href={`/login?next=${encodeURIComponent("/doctor/patients")}`} className="mt-2 inline-block text-sm font-medium text-emerald-800">Sign in to {appName}</Link>}
           </div>
         )}
         {!loading && !error && patients.length === 0 && (

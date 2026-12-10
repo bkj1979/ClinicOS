@@ -11,6 +11,7 @@ import { prescriptions, encounters, patients as mockPatients, drugs } from "@/li
 import AppLayout from "@/components/layout/app-layout";
 import { createPrescriptionPdf } from "@/lib/prescription-pdf";
 import { getPrescriptionVerificationQr } from "@/lib/prescription-qr";
+import { appName } from "@/lib/app-config";
 import type { Patient } from "@/lib/types";
 
 interface DrugInteractionItem {
@@ -125,7 +126,7 @@ export default function PrescriptionsPage() {
       const shareData = {
         files: [file],
         title: `Prescription ${shareRx.prescriptionNo}`,
-        text: "Please find the attached prescription from ClinicOS.",
+        text: `Please find the attached prescription from ${appName}.`,
       };
 
       const downloadPdf = () => {
@@ -178,7 +179,7 @@ export default function PrescriptionsPage() {
             : null;
 
     if (!internationalNumber) return null;
-    return `https://wa.me/${internationalNumber}?text=${encodeURIComponent("Please find the attached prescription from ClinicOS.")}`;
+    return `https://wa.me/${internationalNumber}?text=${encodeURIComponent(`Please find the attached prescription from ${appName}.`)}`;
   };
 
   const downloadPrescriptionPdf = async (rxId: string) => {
@@ -222,7 +223,7 @@ export default function PrescriptionsPage() {
 
     const printWindow = window.open("about:blank", "_blank");
     if (!printWindow) {
-      setDocumentActionError("The print window was blocked. Allow pop-ups for ClinicOS and try again.");
+      setDocumentActionError(`The print window was blocked. Allow pop-ups for ${appName} and try again.`);
       return;
     }
 

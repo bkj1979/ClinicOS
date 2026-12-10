@@ -1,9 +1,10 @@
 import type { MetadataRoute } from "next";
+import { appName } from "@/lib/app-config";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "ClinicOS Patient App",
-    short_name: "ClinicOS",
+    name: `${appName} Patient App`,
+    short_name: appName,
     description: "View your prescriptions and appointments and request a clinic visit.",
     start_url: "/patient",
     scope: "/",

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo, useEffect, type FormEvent } from "react";
+import { Suspense, useState, useMemo, useEffect, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Search, UserPlus, Users, CalendarDays, UserCheck, Shield,
   Phone, Mail, MapPin, Heart, AlertTriangle, ChevronRight,
@@ -92,8 +93,22 @@ const labResults: Record<string, Array<{ test: string; result: string; range: st
 // Patient Registry Page
 // ===================================================================
 export default function PatientsPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading patient registry...</div>}>
+      <PatientRegistry />
+    </Suspense>
+  );
+}
+
+function PatientRegistry() {
+  const searchParams = useSearchParams();
+  const initialSearch = searchParams.get("search") ?? "";
+  return <PatientRegistryContent key={initialSearch} initialSearch={initialSearch} />;
+}
+
+function PatientRegistryContent({ initialSearch }: { initialSearch: string }) {
   const [patientRecords, setPatientRecords] = useState<Patient[]>(patients);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
   const [showEditPatientModal, setShowEditPatientModal] = useState(false);
@@ -195,16 +210,24 @@ export default function PatientsPage() {
           ))}
         </div>
 
-        {/* Search Bar */}
+        {/* Registry search filters the table; the header search is a quick lookup from any module. */}
         <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <label htmlFor="patient-list-search" className="mb-1 block text-sm font-medium text-slate-700">
+            Filter this patient list
+          </label>
+          <p className="mb-3 text-xs text-slate-500">
+            The header lookup opens this registry from any module. This search filters the table and works together with the gender filter.
+          </p>
           <div className="flex items-center gap-3">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
               <input
+                id="patient-list-search"
                 type="text"
-                placeholder="Search by Name, Phone, UHID, or ABHA ID..."
+                placeholder="Filter by name, phone, UHID, or ABHA ID"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Filter patient table by name, phone, UHID, or ABHA ID"
                 className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 placeholder:text-slate-400"
               />
             </div>

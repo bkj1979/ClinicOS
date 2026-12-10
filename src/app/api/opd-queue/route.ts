@@ -74,7 +74,8 @@ function toQueuePatient(row: Record<string, unknown>): QueuePatient {
 }
 
 export async function GET(request: Request) {
-  if (!await getAuthenticatedUser(request)) return unauthorizedResponse();
+  const user = await getAuthenticatedUser(request);
+  if (!user) return unauthorizedResponse();
   let database: ClinicDatabase | undefined;
 
   try {
@@ -142,6 +143,18 @@ export async function GET(request: Request) {
         await database.exec("ROLLBACK");
         console.error("Error auto-syncing appointments into OPD queue:", syncError);
       }
+    }
+
+    if (new URL(request.url).searchParams.get("summary") === "notifications") {
+      const result = await database.prepare(`
+        SELECT COUNT(*) AS count
+        FROM opd_queue AS queue
+        JOIN appointments AS appointment ON appointment.id = queue.appointment_id
+        WHERE (appointment.date = ? OR substr(queue.check_in_time, 1, 10) = ?)
+          AND queue.status IN ('waiting', 'in-consultation')
+          AND (? <> 'doctor' OR queue.doctor_id = ?)
+      `).get(today, today, user.role, user.userId) as { count: number };
+      return Response.json({ activeQueueCount: Number(result.count) });
     }
 
     const rows = await database.prepare(`

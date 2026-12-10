@@ -73,11 +73,22 @@ function validDate(value: string): boolean {
 }
 
 export async function GET(request: Request) {
-  if (!await getAuthenticatedUser(request)) return unauthorizedResponse();
+  const user = await getAuthenticatedUser(request);
+  if (!user) return unauthorizedResponse();
   let database: ClinicDatabase | undefined;
 
   try {
     database = await openClinicDatabase();
+    if (new URL(request.url).searchParams.get("summary") === "notifications") {
+      const result = await database.prepare(`
+        SELECT COUNT(*) AS count
+        FROM appointments
+        WHERE status = 'requested'
+          AND (? <> 'doctor' OR doctor_id = ?)
+      `).get(user.role, user.userId) as { count: number };
+      return Response.json({ requestedAppointmentCount: Number(result.count) });
+    }
+
     const rows = await database
       .prepare("SELECT * FROM appointments ORDER BY date DESC, time_slot ASC")
       .all() as unknown as AppointmentRow[];

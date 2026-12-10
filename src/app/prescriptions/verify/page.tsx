@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CheckCircle2, XCircle, ShieldCheck } from "lucide-react";
+import { appName } from "@/lib/app-config";
 
 interface VerificationResult {
   valid?: boolean;
@@ -50,7 +51,7 @@ export default function VerifyPrescriptionPage() {
             <ShieldCheck className="h-6 w-6" />
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">ClinicOS</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">{appName}</p>
             <h1 className="text-xl font-bold text-slate-900">Prescription verification</h1>
           </div>
         </div>

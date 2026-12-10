@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Eye, EyeOff, ShieldCheck, Stethoscope } from "lucide-react";
+import { appName } from "@/lib/app-config";
 
 interface AdminAccount {
   name: string;
@@ -69,7 +70,7 @@ export default function SetupPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5 py-10">
       <div className="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-7 shadow-xl shadow-slate-900/5 sm:p-10">
-        <Link href="/" className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-emerald-700"><ArrowLeft className="h-4 w-4" /> ClinicOS home</Link>
+        <Link href="/" className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-emerald-700"><ArrowLeft className="h-4 w-4" /> {appName} home</Link>
         <div className="mt-8 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-700 text-white"><Stethoscope className="h-6 w-6" /></div>
         <p className="mt-6 text-sm font-semibold uppercase tracking-wider text-emerald-700">One-time setup</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950">Secure your clinic accounts</h1>

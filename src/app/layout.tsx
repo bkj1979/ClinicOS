@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { appName } from "@/lib/app-config";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ClinicOS — Intelligent Medical Practice Management",
+  title: `${appName} — Intelligent Medical Practice Management`,
   description: "State-of-the-art, AI-native clinic operating system for modern healthcare practices. ABDM & NABH compliant.",
 };
 

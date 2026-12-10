@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import { appName } from "@/lib/app-config";
 
 export const metadata: Metadata = {
   manifest: "/doctor.webmanifest",
-  title: "Doctor Mobile | ClinicOS",
+  title: `Doctor Mobile | ${appName}`,
   robots: { index: false, follow: false },
   appleWebApp: {
     capable: true,
-    title: "ClinicOS Doctor",
+    title: `${appName} Doctor`,
     statusBarStyle: "default",
   },
 };
